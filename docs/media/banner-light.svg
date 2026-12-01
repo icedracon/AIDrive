@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="t d">
-  <title id="t">AIDrive</title>
+  <title id="t">Handoffry</title>
   <desc id="d">Three assistants, Claude Code, Codex and OpenCode, send their work into one shared, governed workspace.</desc>
   <defs>
     <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#14211b" fill-opacity=".08"/></pattern>
@@ -37,7 +37,7 @@
   <rect width="1280" height="320" fill="url(#glow)"/>
 
   <g font-family="Georgia, 'Times New Roman', serif" fill="#14211b">
-    <text x="72" y="152" font-size="88" letter-spacing="-2">AIDrive</text>
+    <text x="72" y="152" font-size="88" letter-spacing="-2">Handoffry</text>
   </g>
   <g font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif">
     <text x="76" y="196" font-size="22" fill="#2f4a3b">One governed workspace for Claude Code, Codex and OpenCode.</text>

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: AIDrive API
+  title: Handoffry API
   version: 0.0.1
   description: Local development sessions, workspaces, revocable agent access, versioned UTF-8 text files, handoffs, activity, desktop pairing, captured assistant sessions and owner-reviewed project knowledge. Provider workflows remain planned.
 servers:

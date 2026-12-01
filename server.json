@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.icedracon/aidrive",
-  "title": "AIDrive",
-  "description": "Versioned files, evidence-linked memory and governed handoffs through a local AIDrive API.",
+  "title": "Handoffry",
+  "description": "Versioned files, evidence-linked memory and governed handoffs through the local Handoffry API.",
   "repository": {
     "url": "https://github.com/icedracon/AIDrive",
     "source": "github",
@@ -20,13 +20,13 @@
       "environmentVariables": [
         {
           "name": "AIDRIVE_API_URL",
-          "description": "URL of your running local AIDrive API. Start and set up the API separately.",
+          "description": "URL of your running local Handoffry API. Start and set up the API separately.",
           "default": "http://127.0.0.1:8080",
           "isRequired": true
         },
         {
           "name": "AIDRIVE_WORKSPACE_ID",
-          "description": "Workspace UUID issued by your local AIDrive setup.",
+          "description": "Workspace UUID issued by your local Handoffry setup.",
           "isRequired": true
         },
         {

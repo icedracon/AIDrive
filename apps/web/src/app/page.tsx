@@ -356,8 +356,8 @@ export default function Home() {
   return (
     <main className={styles.shell} data-active={!!activeWorkspace} data-signed-in={auth.phase === "signed-in"} data-view={view} id="home">
       <a className={styles.skipLink} href="#main-content" onClick={event => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to content</a>
-      <aside className={styles.sidebar} aria-label="AIDrive navigation">
-        <a className={styles.brand} href="#panel-overview" aria-label="AIDrive home"><span className={styles.brandMark}><ChartBar size={25} weight="fill" aria-hidden="true" /></span>AIDrive</a>
+      <aside className={styles.sidebar} aria-label="Handoffry navigation">
+        <a className={styles.brand} href="#panel-overview" aria-label="Handoffry home"><span className={styles.brandMark}><ChartBar size={25} weight="fill" aria-hidden="true" /></span>Handoffry</a>
         <nav className={styles.navigation} aria-label="Main navigation">
           {[["Workspace", "overview", "home"], ["Conversations", "messages", "chat"], ["Projects", "spaces", "drive"], ["Handoff", "handoffs", "handoff"], ["Memory", "knowledge", "memory"], ["Account", "account", "settings"]].map(([label, id, icon]) => <a key={id} href={id === "spaces" || id === "account" ? `#${id}` : `#panel-${id}`} aria-current={view === id ? "page" : undefined}><Icon name={icon}/><span>{label}</span></a>)}
           <details className={styles.moreNavigation}><summary>More tools</summary>{[["Map", "map", "map"], ["Review", "review", "review"], ["Files", "files", "file"], ["Activity", "activity", "activity"], ["Sessions", "sessions", "sessions"]].map(([label,id,icon]) => <a key={id} href={`#panel-${id}`} aria-current={view === id ? "page" : undefined}><Icon name={icon}/>{label}</a>)}</details>
@@ -390,13 +390,13 @@ export default function Home() {
         </header>
         <div className={styles.content} id="main-content" tabIndex={-1}>
           <header className={styles.intro}>
-            <div><p className={styles.eyebrow}><span/> AIDRIVE MISSION CONTROL</p><h1>Your project.<br/><span>Every assistant, in view.</span></h1><p className={styles.subtitle}>Your spaces, connected assistants and project context.</p></div>
+            <div><p className={styles.eyebrow}><span/> HANDOFFRY MISSION CONTROL</p><h1>Your project.<br/><span>Every assistant, in view.</span></h1><p className={styles.subtitle}>Your spaces, connected assistants and project context.</p></div>
             <div className={styles.introAction}>{auth.phase === "signed-in" ? <button className="primary-button" type="button" onClick={() => spaceNameInput.current?.focus()}><Icon name="plus"/>New space</button> : <a className={styles.signInLink} href="#account">Open your account <Icon name="arrow"/></a>}</div>
             <div className={styles.introLines} aria-hidden="true"><span/><span/><span/></div>
           </header>
           <div id="account" className={styles.account} hidden={auth.phase === "signed-in" && view !== "account"}><AuthPanel auth={auth} onChange={next => { setAuth(next); if (next.phase !== "signed-in") { setActiveWorkspace(null); setAvailableWorkspaces([]); } }} /></div>
           {auth.phase === "signed-in" && <WorkspacesPanel key={auth.user.id} nameInput={spaceNameInput} currentEmail={auth.user.email} view={view} activeWorkspace={activeWorkspace} onDirectoryChange={setAvailableWorkspaces} onWorkspaceChange={setActiveWorkspace} />}
-          <footer className={styles.footer}><span>AIDrive</span><span>Your work. Your context. Your control.</span></footer>
+          <footer className={styles.footer}><span>Handoffry</span><span>Your work. Your context. Your control.</span></footer>
         </div>
       </section>
     </main>

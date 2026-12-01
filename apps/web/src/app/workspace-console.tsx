@@ -187,7 +187,7 @@ function Console({ workspace, currentEmail, projects, onProjectChange, client, o
           </header>
           <div className={transcriptStyles.views} role="group" aria-label="Conversation view">
             <button type="button" aria-pressed={conversationView === "native"} onClick={() => setConversationView("native")}>Native conversation</button>
-            <button type="button" aria-pressed={conversationView === "aidrive"} onClick={() => setConversationView("aidrive")}>AIDrive messages</button>
+            <button type="button" aria-pressed={conversationView === "aidrive"} onClick={() => setConversationView("aidrive")}>Handoffry messages</button>
           </div>
           {conversationView === "native" ? <SessionTranscript key={JSON.stringify([workspace.id, selected.id])} workspaceId={workspace.id} chatId={selected.id} /> : <>
           {messageError && <p role="alert">{messageError}</p>}

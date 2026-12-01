@@ -219,16 +219,16 @@ pub async fn run(args: &[String]) -> Result<(), String> {
         println!(
             "{}",
             if stop() {
-                "AIDrive watch stopped."
+                "Handoffry watch stopped."
             } else {
-                "AIDrive watch is not running."
+                "Handoffry watch is not running."
             }
         );
         return Ok(());
     }
     if args.iter().any(|a| a == "--status") {
         println!(
-            "AIDrive watch is {}. Log: {}",
+            "Handoffry watch is {}. Log: {}",
             if running() { "running" } else { "not running" },
             log_path().display()
         );
@@ -253,7 +253,7 @@ pub async fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     if running() {
-        return Err("AIDrive watch is already running".to_owned());
+        return Err("Handoffry watch is already running".to_owned());
     }
     let listener = TcpListener::bind(("127.0.0.1", port())).map_err(|_| {
         format!(
@@ -417,7 +417,7 @@ pub fn install(args: &[String]) -> Result<(), String> {
         stop();
         stop_legacy();
         println!(
-            "AIDrive watch removed from logon and stopped. Hooks still capture at the end of each turn."
+            "Handoffry watch removed from logon and stopped. Hooks still capture at the end of each turn."
         );
         return Ok(());
     }
@@ -443,7 +443,7 @@ pub fn install(args: &[String]) -> Result<(), String> {
                     .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
             }
             fs::write(&s, body).map_err(|e| format!("cannot write {}: {e}", s.display()))?;
-            println!("AIDrive watch starts at logon ({}).", s.display());
+            println!("Handoffry watch starts at logon ({}).", s.display());
         }
         None => {
             #[cfg(not(windows))]
@@ -468,7 +468,7 @@ pub fn install(args: &[String]) -> Result<(), String> {
 #[cfg_attr(windows, allow(dead_code))]
 fn systemd_unit(exe: &str) -> String {
     format!(
-        "[Unit]\nDescription=AIDrive background capture\n\n[Service]\nExecStart=\"{exe}\" watch\nRestart=on-failure\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n"
+        "[Unit]\nDescription=Handoffry background capture\n\n[Service]\nExecStart=\"{exe}\" watch\nRestart=on-failure\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n"
     )
 }
 
@@ -476,7 +476,7 @@ fn systemd_unit(exe: &str) -> String {
 #[cfg_attr(windows, allow(dead_code))]
 fn xdg_desktop(exe: &str) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName=AIDrive watch\nExec=\"{exe}\" watch\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"
+        "[Desktop Entry]\nType=Application\nName=Handoffry watch\nExec=\"{exe}\" watch\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"
     )
 }
 
@@ -522,7 +522,7 @@ fn linux_autostart(exe: Option<&std::path::Path>) -> String {
         && systemctl(&["enable", "aidrive-watch.service"])
     {
         return format!(
-            "AIDrive watch starts at logon (systemd user service {}).",
+            "Handoffry watch starts at logon (systemd user service {}).",
             unit.display()
         );
     }
@@ -530,7 +530,7 @@ fn linux_autostart(exe: Option<&std::path::Path>) -> String {
     match desktop.parent().map(fs::create_dir_all) {
         Some(Ok(())) if fs::write(&desktop, xdg_desktop(&exe)).is_ok() => {
             format!(
-                "AIDrive watch starts at desktop logon ({}).",
+                "Handoffry watch starts at desktop logon ({}).",
                 desktop.display()
             )
         }
@@ -594,7 +594,7 @@ mod tests {
         assert!(!notable("up to date"));
         assert!(!notable("nothing to capture"));
         assert!(!notable(
-            "not captured: C:\\x is not inside a folder bound to an AIDrive space"
+            "not captured: C:\\x is not inside a folder bound to an Handoffry space"
         ));
         assert!(notable(
             "captured 3 new event(s) of session s into \"A\" (3 stored)"

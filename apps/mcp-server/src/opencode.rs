@@ -1,4 +1,4 @@
-// OpenCode (sst/opencode) as an AIDrive client. OpenCode has no `mcp add`
+// OpenCode (sst/opencode) as an Handoffry client. OpenCode has no `mcp add`
 // that takes a command line non-interactively, so `connect --client opencode`
 // writes the `aidrive` MCP entry into the user's global opencode.json(c)
 // itself. The file is JSONC that people edit by hand (comments, providers), so
@@ -397,7 +397,7 @@ pub fn parse_jsonc(text: &str) -> Result<serde_json::Value, String> {
     serde_json::from_str(&strip_jsonc(text)).map_err(|e| format!("not valid JSONC: {e}"))
 }
 
-/// The config text with the AIDrive entry set for `layout` and any entry of
+/// The config text with the Handoffry entry set for `layout` and any entry of
 /// the other layout removed (OpenCode 1.x rejects `mcp.servers`, and 2.x would
 /// keep a stale `mcp.aidrive` beside the real one).
 pub fn merge(text: &str, value: &serde_json::Value, layout: Layout) -> Result<String, String> {
@@ -479,7 +479,7 @@ pub fn outside_path(exe: &Path, local_appdata: &Path) -> PathBuf {
         .unwrap_or_else(|| exe.to_owned())
 }
 
-/// Writes the AIDrive entry into OpenCode's global config, backing the old
+/// Writes the Handoffry entry into OpenCode's global config, backing the old
 /// file up beside it. Returns a line saying what was done.
 pub fn register(exe: &str) -> Result<String, String> {
     let outside = match std::env::var_os("LOCALAPPDATA") {
