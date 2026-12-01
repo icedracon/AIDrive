@@ -14,7 +14,7 @@
 <p align="center">
   <img alt="Status: experimental preview" src="https://img.shields.io/badge/status-experimental%20preview-c9a227">
   <img alt="License: Apache-2.0 OR MIT" src="https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-2f6f4f">
-  <a href="https://github.com/icedracon/AIDrive/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/icedracon/AIDrive/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/icedracon/Handoffry/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/icedracon/Handoffry/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://crates.io/crates/aidrive-mcp-server"><img alt="crates.io: aidrive-mcp-server" src="https://img.shields.io/crates/v/aidrive-mcp-server?label=crates.io"></a>
   <img alt="MCP over stdio" src="https://img.shields.io/badge/MCP-stdio-1f9e63">
   <a href="https://mcprush.com/icedracon/handoffry-mcp"><img alt="Handoffry MCP listing on MCPRush" src="https://mcprush.com/badge/aidrive-mcp/compact.svg"></a>
@@ -37,10 +37,10 @@
 > **Security fix after the pilot review (2026-11-26).** The review found that any program on the computer could make itself the owner of a packaged install, and that an assistant's proposed rule could skip review. Both are fixed in `v0.0.1-alpha.3` and `aidrive-mcp-server` 0.0.2: owner sign-in now needs a one-time link from `aidrive open`, and assistant rules wait for you. Do not use the older `alpha.2` archives. Details: [security review, P1 and P2](docs/SECURITY-REVIEW-2026-11.md).
 
 <p align="center">
-  <img src="docs/media/project-gallery.webp" width="100%" alt="Handoffry project gallery: distinct visual identities for synthetic projects in a dark local workspace">
+  <img src="docs/media/handoffry-launch-01.png" width="100%" alt="Conceptual Handoffry flow from Claude Code through a local project record to Codex">
 </p>
 
-The screenshots below were captured before the rename and still show the former AIDrive label. They depict synthetic projects, not a live customer workspace.
+The diagrams show product workflows, not screenshots or customer data.
 
 ## Why Handoffry
 
@@ -54,7 +54,7 @@ Claude Code and Codex can capture sessions in bound folders, with local redactio
 
 ## Install
 
-**Experimental packages:** [Windows x64 ZIP](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-windows-x86_64.zip) · [Linux x64 tar.gz](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-linux-x86_64.tar.gz) · [release notes and checksums](https://github.com/icedracon/AIDrive/releases/tag/v0.0.1-alpha.4). Windows needs `alpha.4` or later: `alpha.3` cannot start its bundled PostgreSQL on a Windows without the Visual C++ 2015-2022 runtime.
+**Experimental packages:** [Windows x64 ZIP](https://github.com/icedracon/Handoffry/releases/download/v0.0.1-alpha.4/AIDrive-setup-windows-x86_64.zip) · [Linux x64 tar.gz](https://github.com/icedracon/Handoffry/releases/download/v0.0.1-alpha.4/AIDrive-setup-linux-x86_64.tar.gz) · [release notes and checksums](https://github.com/icedracon/Handoffry/releases/tag/v0.0.1-alpha.4). Windows needs `alpha.4` or later: `alpha.3` cannot start its bundled PostgreSQL on a Windows without the Visual C++ 2015-2022 runtime.
 
 Handoffry was previously called AIDrive. The published `alpha.4` archives still use the AIDrive folder and filenames shown below. The next release bundle uses a `Handoffry` folder and `Handoffry-setup-*` filename; the `aidrive` commands, `AIDRIVE_*` settings, and existing data folders remain compatible.
 
@@ -63,8 +63,8 @@ Extract the setup archive, open a terminal in **your project folder**, then run 
 **Build from source:** you need Rust 1.92+ and Node.js for the web app; PostgreSQL 17 is bundled by the API build.
 
 ```bash
-git clone https://github.com/icedracon/AIDrive.git
-cd AIDrive
+git clone https://github.com/icedracon/Handoffry.git
+cd Handoffry
 ```
 
 ```bash
@@ -130,49 +130,17 @@ Data lives in `%LOCALAPPDATA%\AIDrive` or `~/.local/share/AIDrive` (the existing
 The full list and their rules are in [docs/REFERENCE.md](docs/REFERENCE.md).
 </details>
 
-## What it looks like
+## How the handoff works
 
-**Choose the assistant, then the project and exact chat.**
+Each decision cites a version of its source. When that file changes, Handoffry flags the decision for rechecking.
 
-<p align="center">
-  <img src="docs/media/workspace-console.webp" width="100%" alt="Workspace console with assistant, project and exact-session selection">
-</p>
+![Illustrative source version change and review](docs/media/handoffry-launch-02.png)
 
-| Continue the work | Review the evidence |
-| :--- | :--- |
-| ![Handoff with source versions and next steps](docs/media/handoff-review.webp) | ![Review inbox with keep and undo actions](docs/media/review-inbox.webp) |
+Claude Code, Codex and OpenCode can use the same local project record. Automatic session capture currently covers Claude Code and Codex; OpenCode needs a manual session note.
 
-<details>
-<summary><b>Explore messages, maps and captured-session search</b></summary>
+![Handoffry client support and capture scope](docs/media/handoffry-launch-03.png)
 
-**Messages** — a stored reply with its cited source. This image does not prove an idle assistant was awakened.
-
-![Assistant message thread](docs/media/messages-thread.webp)
-
-**Knowledge map** — relationships between files, decisions and handoffs.
-
-![Knowledge relationships](docs/media/knowledge-map.webp)
-
-**3D map** — assistants and the items they touched.
-
-![Assistant activity in the 3D map](docs/media/brain-map.webp)
-
-**Session search** — captured conversation history in English and Armenian.
-
-![Captured-session search](docs/media/session-search.webp)
-
-</details>
-
-<sub>All screenshots use synthetic projects on a local test install.</sub>
-
-<details>
-<summary><b>Watch a decision become stale when its source changes</b></summary>
-
-![A decision goes stale when Codex changes its source file](docs/demo/demo.gif)
-
-`bash scripts/demo.sh` replays the terminal demonstration on a throwaway install.
-
-</details>
+These are conceptual diagrams. They do not claim a completed clean-machine install or show a customer workspace.
 
 ## How it works
 

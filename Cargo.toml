@@ -6,8 +6,8 @@ resolver = "3"
 edition = "2024"
 rust-version = "1.92"
 license = "Apache-2.0 OR MIT"
-repository = "https://github.com/icedracon/AIDrive"
-homepage = "https://github.com/icedracon/AIDrive"
+repository = "https://github.com/icedracon/Handoffry"
+homepage = "https://github.com/icedracon/Handoffry"
 authors = ["icedracon"]
 
 [workspace.dependencies]

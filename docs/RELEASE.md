@@ -72,7 +72,7 @@ Report only. Nothing has been pushed, tagged or published, and no crates.io or G
 
 Crate names `aidrive-mcp-server`, `aidrive-api`, `aidrive-db` and `aidrive` were free on crates.io on 2026-11-23 (read-only lookup; 404 for each).
 
-Metadata (inherited from `[workspace.package]`): `license = "Apache-2.0 OR MIT"`, `authors`, `repository`/`homepage` (`https://github.com/icedracon/AIDrive`), plus per-crate `description`, `readme = "../../README.md"`, `keywords`, `categories`. `rust-version = "1.92"` (required by `postgresql_embedded` 0.20.2).
+Metadata (inherited from `[workspace.package]`): `license = "Apache-2.0 OR MIT"`, `authors`, `repository`/`homepage` (now `https://github.com/icedracon/Handoffry`), plus per-crate `description`, `readme = "../../README.md"`, `keywords`, `categories`. `rust-version = "1.92"` (required by `postgresql_embedded` 0.20.2).
 
 `cargo publish --dry-run --allow-dirty`, bottom-up as they would be published:
 
@@ -103,7 +103,7 @@ After T1's review (2026-11-24): the workflow default is `contents: read`; the bu
 
 ## Before tagging 0.1.0 (owner decisions)
 
-1. Repository created: `https://github.com/icedracon/AIDrive` (set in `Cargo.toml`).
+1. Repository was created as `icedracon/AIDrive`; its current URL is `https://github.com/icedracon/Handoffry` (set in `Cargo.toml`).
 2. Fix the aidrive-api migrations path (above) if crates.io is wanted; GitHub binaries do not need it.
 3. Bump the three crate versions to 0.1.0 (`version` in each `Cargo.toml`; the MCP server also reports its own `serverInfo` version).
 4. MCP review finding 1 (forged brief sections) is fixed on `main` by T1 (`one_line`); this branch also flattens session-search labels and snippets. `authors` in `Cargo.toml` is the owner's real name: confirm before publishing.

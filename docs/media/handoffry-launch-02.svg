@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">Handoffry: a decision has a source</title>
+  <desc id="desc">Conceptual flow showing that a source-linked decision needs rechecking when the cited file changes.</desc>
+  <rect width="1280" height="720" fill="#f1f2e9"/>
+  <rect x="62" y="53" width="44" height="44" rx="11" fill="#17543a"/>
+  <path d="M75 83h5V72h-5zm8 0h5V66h-5zm8 0h5V61h-5z" fill="#e8f7ea"/>
+  <text x="121" y="85" fill="#14251a" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="600">Handoffry</text>
+  <text x="1216" y="83" text-anchor="end" fill="#6d8072" font-family="Segoe UI,Arial,sans-serif" font-size="16" letter-spacing="2">02 / 03</text>
+  <line x1="62" y1="124" x2="1218" y2="124" stroke="#9db2a1"/>
+  <text x="62" y="219" fill="#2a7552" font-family="Segoe UI,Arial,sans-serif" font-size="18" letter-spacing="4">SOURCE-LINKED DECISIONS</text>
+  <text x="62" y="298" fill="#17281d" font-family="Georgia,serif" font-size="65">A decision has a source.</text>
+  <text x="65" y="344" fill="#536a59" font-family="Segoe UI,Arial,sans-serif" font-size="21">When the source changes, the next assistant can see what needs rechecking.</text>
+  <rect x="62" y="400" width="535" height="192" rx="20" fill="#fffefa" stroke="#afc4b3"/>
+  <text x="94" y="445" fill="#356747" font-family="Segoe UI,Arial,sans-serif" font-size="16" letter-spacing="2">CITED SOURCE</text>
+  <text x="94" y="497" fill="#192b1f" font-family="Segoe UI,Arial,sans-serif" font-size="30" font-weight="600">plan.md</text>
+  <text x="94" y="545" fill="#6c7d6e" font-family="Segoe UI,Arial,sans-serif" font-size="20">Version 12</text>
+  <path d="M620 492h66m-10-10 10 10-10 10" fill="none" stroke="#278052" stroke-width="3"/>
+  <rect x="709" y="400" width="509" height="192" rx="20" fill="#153422"/>
+  <text x="741" y="445" fill="#a5d6b5" font-family="Segoe UI,Arial,sans-serif" font-size="16" letter-spacing="2">AFTER THE FILE CHANGES</text>
+  <text x="741" y="497" fill="#f4f6ec" font-family="Segoe UI,Arial,sans-serif" font-size="30" font-weight="600">Recheck the decision</text>
+  <text x="741" y="545" fill="#a7c0aa" font-family="Segoe UI,Arial,sans-serif" font-size="20">plan.md is now version 13</text>
+  <text x="62" y="679" fill="#66846d" font-family="Segoe UI,Arial,sans-serif" font-size="14" letter-spacing="2">ILLUSTRATIVE EXAMPLE · NO CUSTOMER DATA</text>
+</svg>
