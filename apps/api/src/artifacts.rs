@@ -1,6 +1,6 @@
-// File index (migration 0020): files assistants create outside AIDrive, with
+// File index (migration 0020): files assistants create outside Handoffry, with
 // where they live, why, and until when they are needed. Registering, checking
-// and deciding need write access; listing needs read access. AIDrive never
+// and deciding need write access; listing needs read access. Handoffry never
 // touches the files themselves: the client checks existence on its machine.
 use crate::{
     AppState,

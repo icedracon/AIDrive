@@ -52,7 +52,7 @@ export default function PairPage() {
       const owned: Workspace[] = (spaces?.workspaces ?? []).filter((w: Workspace) => w.role === "owner");
       setWorkspace(owned[0]?.id ?? "");
       setPhase({ kind: "ready", pending, workspaces: owned });
-    })().catch(() => setPhase({ kind: "error", message: "The AIDrive API is unreachable." }));
+    })().catch(() => setPhase({ kind: "error", message: "The Handoffry API is unreachable." }));
   }, []);
 
   async function decide(decision: "approved" | "denied") {
@@ -88,12 +88,12 @@ export default function PairPage() {
       <section className="auth-card pair-card" aria-labelledby="pair-title">
         <h1 id="pair-title">Connect an AI assistant</h1>
         {phase.kind === "loading" && <p aria-busy="true">Checking the request…</p>}
-        {phase.kind === "missing" && <p role="alert">This link has no code. Ask your assistant to start connecting to AIDrive again.</p>}
-        {phase.kind === "signed-out" && <p>Sign in on the <Link href="/">AIDrive home page</Link>, then open this link again.</p>}
+        {phase.kind === "missing" && <p role="alert">This link has no code. Ask your assistant to start connecting to Handoffry again.</p>}
+        {phase.kind === "signed-out" && <p>Sign in on the <Link href="/">Handoffry home page</Link>, then open this link again.</p>}
         {phase.kind === "error" && <p role="alert">{phase.message}</p>}
         {phase.kind === "ready" && (
           <>
-            <p><strong>{phase.pending.client_name}</strong> is asking to use your AIDrive files and handoffs.</p>
+            <p><strong>{phase.pending.client_name}</strong> is asking to use your Handoffry files and handoffs.</p>
             <p className="pair-code" aria-label="Pairing code">{formatCode(code)}</p>
             <p className="auth-hint">Only continue if your assistant is showing exactly this code and you started the connection yourself. The request expires at {phase.pending.expires_at.replace("T", " ").replace("Z", " UTC")}.</p>
             {phase.workspaces.length === 0 ? <p role="alert">You do not own a space yet. Create one on the home page first.</p> : (
@@ -112,7 +112,7 @@ export default function PairPage() {
         )}
         {phase.kind === "done" && (
           phase.approved
-            ? <p role="status"><strong>{phase.client}</strong> can now use <strong>{phase.workspace}</strong>. Go back to the assistant; it finishes connecting on its own. Start a new session there to use the AIDrive tools.</p>
+            ? <p role="status"><strong>{phase.client}</strong> can now use <strong>{phase.workspace}</strong>. Go back to the assistant; it finishes connecting on its own. Start a new session there to use the Handoffry tools.</p>
             : <p role="status">Request denied. {phase.client} has no access.</p>
         )}
       </section>

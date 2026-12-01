@@ -61,8 +61,8 @@ jobs:
           name: setup-${{ matrix.platform }}
           if-no-files-found: error
           path: |
-            dist/AIDrive-setup-*.zip
-            dist/AIDrive-setup-*.tar.gz
+            dist/Handoffry-setup-*.zip
+            dist/Handoffry-setup-*.tar.gz
             dist/BUILD-*.json
 
   release:
@@ -78,10 +78,10 @@ jobs:
           merge-multiple: true
       - name: Checksums
         working-directory: dist
-        run: sha256sum AIDrive-setup-* BUILD-*.json > SHA256SUMS
+        run: sha256sum Handoffry-setup-* BUILD-*.json > SHA256SUMS
       - name: Draft experimental prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          printf '%s\n' 'Experimental source preview packaged for Windows x64 and Linux x64.' '' 'Download the setup archive for your platform, extract it, open a terminal in your project folder, then run the installer inside AIDrive/.' '' 'Includes the web UI and bundled PostgreSQL. SHA256SUMS covers downloads; BUILD files identify the source commit.' '' 'Clean-machine pilot acceptance remains open. Idle Codex wake is not supported by the current integration.' > release-notes.txt
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --prerelease --verify-tag --title "AIDrive $GITHUB_REF_NAME — experimental preview" --notes-file release-notes.txt
+          printf '%s\n' 'Experimental source preview packaged for Windows x64 and Linux x64.' '' 'Download the setup archive for your platform, extract it, open a terminal in your project folder, then run the installer inside Handoffry/.' '' 'Includes the web UI and bundled PostgreSQL. SHA256SUMS covers downloads; BUILD files identify the source commit.' '' 'Clean-machine pilot acceptance remains open. Idle Codex wake is not supported by the current integration.' > release-notes.txt
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --prerelease --verify-tag --title "Handoffry $GITHUB_REF_NAME — experimental preview" --notes-file release-notes.txt

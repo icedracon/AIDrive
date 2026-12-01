@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/banner-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/media/banner-light.svg">
-    <img alt="AIDrive: one governed workspace for Claude Code, Codex and OpenCode" src="docs/media/banner-light.svg" width="100%">
+    <img alt="Handoffry: one governed workspace for Claude Code, Codex and OpenCode" src="docs/media/banner-light.svg" width="100%">
   </picture>
 </p>
 
@@ -17,11 +17,11 @@
   <a href="https://github.com/icedracon/AIDrive/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/icedracon/AIDrive/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://crates.io/crates/aidrive-mcp-server"><img alt="crates.io: aidrive-mcp-server" src="https://img.shields.io/crates/v/aidrive-mcp-server?label=crates.io"></a>
   <img alt="MCP over stdio" src="https://img.shields.io/badge/MCP-stdio-1f9e63">
-  <a href="https://mcprush.com/to/aidrive-mcp?ref=badge"><img alt="AIDrive MCP on MCPRush" src="https://mcprush.com/badge/aidrive-mcp/compact.svg"></a>
+  <a href="https://mcprush.com/to/aidrive-mcp?ref=badge"><img alt="Legacy AIDrive MCP listing on MCPRush" src="https://mcprush.com/badge/aidrive-mcp/compact.svg"></a>
 </p>
 
 <p align="center">
-  <a href="#why-aidrive">Why</a> ·
+  <a href="#why-handoffry">Why</a> ·
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-it-looks-like">Screens</a> ·
@@ -37,12 +37,14 @@
 > **Security fix after the pilot review (2026-11-26).** The review found that any program on the computer could make itself the owner of a packaged install, and that an assistant's proposed rule could skip review. Both are fixed in `v0.0.1-alpha.3` and `aidrive-mcp-server` 0.0.2: owner sign-in now needs a one-time link from `aidrive open`, and assistant rules wait for you. Do not use the older `alpha.2` archives. Details: [security review, P1 and P2](docs/SECURITY-REVIEW-2026-11.md).
 
 <p align="center">
-  <img src="docs/media/project-gallery.webp" width="100%" alt="AIDrive project gallery: distinct visual identities for synthetic projects in a dark local workspace">
+  <img src="docs/media/project-gallery.webp" width="100%" alt="Handoffry project gallery: distinct visual identities for synthetic projects in a dark local workspace">
 </p>
 
-## Why AIDrive
+The screenshots below were captured before the rename and still show the former AIDrive label. They depict synthetic projects, not a live customer workspace.
 
-Using two or three AI coding assistants on one project means each session starts cold, decisions get lost between tools, and one assistant quietly overwrites another's work. AIDrive gives them one shared, governed project state.
+## Why Handoffry
+
+Using two or three AI coding assistants on one project means each session starts cold, decisions get lost between tools, and one assistant quietly overwrites another's work. Handoffry gives them one shared, governed project state.
 
 | Keep work safe | Carry context forward | Stay in control |
 | :--- | :--- | :--- |
@@ -53,6 +55,8 @@ Claude Code and Codex can capture sessions in bound folders, with local redactio
 ## Install
 
 **Experimental packages:** [Windows x64 ZIP](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-windows-x86_64.zip) · [Linux x64 tar.gz](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-linux-x86_64.tar.gz) · [release notes and checksums](https://github.com/icedracon/AIDrive/releases/tag/v0.0.1-alpha.4). Windows needs `alpha.4` or later: `alpha.3` cannot start its bundled PostgreSQL on a Windows without the Visual C++ 2015-2022 runtime.
+
+Handoffry was previously called AIDrive. The published `alpha.4` archives still use the AIDrive folder and filenames shown below. The next release bundle uses a `Handoffry` folder and `Handoffry-setup-*` filename; the `aidrive` commands, `AIDRIVE_*` settings, and existing data folders remain compatible.
 
 Extract the setup archive, open a terminal in **your project folder**, then run `C:\path\to\AIDrive\install.cmd` on Windows or `sh /path/to/AIDrive/install.sh` on Linux. The setup contains the programs, web UI, PostgreSQL and local installers. The installer opens the web app at **http://localhost:7480**, signed in; later, run `aidrive open`. Clean-machine pilot acceptance remains open; review [Limits](#limits) before use.
 
@@ -86,7 +90,7 @@ C:\path\to\AIDrive\install.cmd        # Windows
 sh /path/to/AIDrive/install.sh        # Linux
 ```
 
-It checks the archive against `SHA256SUMS`, installs `aidrive` and `aidrive-mcp-server`, starts AIDrive in the background (API, web app and PostgreSQL 17 on loopback), installs the session hooks for Claude Code and Codex, connects Claude Code, Codex and OpenCode to a space named after the folder, and opens the web app signed in. Later, `aidrive open` signs you in again with a one-time link (the web app never signs anyone in from a page request alone).
+It checks the archive against `SHA256SUMS`, installs `aidrive` and `aidrive-mcp-server`, starts Handoffry in the background (API, web app and PostgreSQL 17 on loopback), installs the session hooks for Claude Code and Codex, connects Claude Code, Codex and OpenCode to a space named after the folder, and opens the web app signed in. Later, `aidrive open` signs you in again with a one-time link (the web app never signs anyone in from a page request alone).
 
 **Commands after install**
 
@@ -98,13 +102,13 @@ aidrive down                                                            # stop; 
 aidrive uninstall                                                       # stop, remove hooks and MCP entries
 ```
 
-Data lives in `%LOCALAPPDATA%\AIDrive` or `~/.local/share/AIDrive`. Updating: run the newer release's installer; data is kept and migrations run on start.
+Data lives in `%LOCALAPPDATA%\AIDrive` or `~/.local/share/AIDrive` (the existing compatibility path). Updating: run the newer release's installer; data is kept and migrations run on start.
 
 </details>
 
 ## Quick start
 
-1. **Start a session** of Claude Code or Codex in the project folder. AIDrive puts a short project brief into it: project rules, approved decisions, what waits for you, where the last session stopped.
+1. **Start a session** of Claude Code or Codex in the project folder. Handoffry puts a short project brief into it: project rules, approved decisions, what waits for you, where the last session stopped.
 2. **Work as usual.** The assistant reads and writes shared files with `read_file` and `update_file`, records decisions with `propose_memory` and hands work over with `record_handoff`.
 3. **Switch assistants.** The next one starts from the same brief and the handoff, and sees which decisions went stale since.
 4. **Review in the web app** (port 3000 from source, 7480 in a package): the review inbox, the workspace console with each assistant's chats and transcripts, and the Map.
@@ -205,11 +209,11 @@ Architecture, database and threat model: [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 - Search is lexical (PostgreSQL full text, English and Armenian); semantic search was measured and is not enabled.
 - Content written by other assistants is data and can still mislead a model.
 - OpenCode sessions are not captured; there the assistant writes a note and a handoff.
-- Windows with the Claude desktop app (an MSIX package): files that programs started from it write under `%APPDATA%` and `%LOCALAPPDATA%` land in the app's package folder, so they and other apps (Codex, OpenCode, the logon watcher) can see different AIDrive programs and profiles. Install from a normal terminal, not from inside Claude desktop. If one Codex chat is captured under two profiles, the second is refused (HTTP 422) until one capture identity is used.
+- Windows with the Claude desktop app (an MSIX package): files that programs started from it write under `%APPDATA%` and `%LOCALAPPDATA%` land in the app's package folder, so they and other apps (Codex, OpenCode, the logon watcher) can see different Handoffry programs and profiles. Install from a normal terminal, not from inside Claude desktop. If one Codex chat is captured under two profiles, the second is refused (HTTP 422) until one capture identity is used.
 
 ## Data and privacy
 
-AIDrive itself stores everything on your computer and sends nothing anywhere. The assistants you connect are a different matter: whatever they read from AIDrive becomes part of their context and goes to their model provider, as anything else they read does. Captured sessions are redacted locally before they are stored, private to you and your assistants by default, and you can delete any of them. Capture happens only in folders you bind and only after you agree. See [SECURITY.md](SECURITY.md) and [docs/SECURITY-REVIEW-2026-11.md](docs/SECURITY-REVIEW-2026-11.md).
+Handoffry itself stores everything on your computer and sends nothing anywhere. The assistants you connect are a different matter: whatever they read from Handoffry becomes part of their context and goes to their model provider, as anything else they read does. Captured sessions are redacted locally before they are stored, private to you and your assistants by default, and you can delete any of them. Capture happens only in folders you bind and only after you agree. See [SECURITY.md](SECURITY.md) and [docs/SECURITY-REVIEW-2026-11.md](docs/SECURITY-REVIEW-2026-11.md).
 
 ## Contributing
 
@@ -217,11 +221,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [
 
 ## MCP Registry
 
-<a href="https://glama.ai/mcp/servers/icedracon/AIDrive"><img width="380" src="https://glama.ai/mcp/servers/icedracon/AIDrive/badge" alt="AIDrive on Glama: license, quality and maintenance scores" /></a>
+<a href="https://glama.ai/mcp/servers/icedracon/AIDrive"><img width="380" src="https://glama.ai/mcp/servers/icedracon/AIDrive/badge" alt="Legacy AIDrive listing on Glama: license, quality and maintenance scores" /></a>
 
-<a href="https://mcprush.com/to/aidrive-mcp?ref=badge"><img width="380" src="https://mcprush.com/badge/aidrive-mcp/card.svg" alt="AIDrive MCP server listing on MCPRush" /></a>
+<a href="https://mcprush.com/to/aidrive-mcp?ref=badge"><img width="380" src="https://mcprush.com/badge/aidrive-mcp/card.svg" alt="Legacy AIDrive MCP server listing on MCPRush" /></a>
 
-Find AIDrive in the [Glama MCP directory](https://glama.ai/mcp/servers/icedracon/AIDrive) and on [MCPRush](https://mcprush.com/to/aidrive-mcp?ref=badge). Directory badges and scores are third-party signals; pilot acceptance remains open.
+The published directory entries still use the former AIDrive name: [Glama](https://glama.ai/mcp/servers/icedracon/AIDrive) and [MCPRush](https://mcprush.com/to/aidrive-mcp?ref=badge). Directory badges and scores are third-party signals; pilot acceptance remains open.
 
 - MCP Registry name: `mcp-name: io.github.icedracon/aidrive`
 - Published: [Official MCP Registry, version 0.0.2](https://registry.modelcontextprotocol.io/v0/servers/io.github.icedracon%2Faidrive/versions/0.0.2) and [aidrive-mcp-server 0.0.2 on crates.io](https://crates.io/crates/aidrive-mcp-server), both with the security fix. [server.json](server.json) records the package and stdio launch command.
@@ -230,4 +234,4 @@ Find AIDrive in the [Glama MCP directory](https://glama.ai/mcp/servers/icedracon
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option. Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in AIDrive by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option. Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in Handoffry by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

@@ -48,14 +48,14 @@ class BundleTests(unittest.TestCase):
                 result = self.run_bundle(root, windows)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 if windows:
-                    with zipfile.ZipFile(root / "AIDrive-setup-windows-x86_64.zip") as archive:
+                    with zipfile.ZipFile(root / "Handoffry-setup-windows-x86_64.zip") as archive:
                         names = set(archive.namelist())
-                    self.assertTrue({"AIDrive/install.cmd", "AIDrive/install.ps1", "AIDrive/aidrive-windows-x86_64.zip"} <= names)
+                    self.assertTrue({"Handoffry/install.cmd", "Handoffry/install.ps1", "Handoffry/aidrive-windows-x86_64.zip"} <= names)
                 else:
-                    with tarfile.open(root / "AIDrive-setup-linux-x86_64.tar.gz") as archive:
+                    with tarfile.open(root / "Handoffry-setup-linux-x86_64.tar.gz") as archive:
                         names = set(archive.getnames())
-                    self.assertTrue({"AIDrive/install.sh", "AIDrive/aidrive-linux-x86_64.tar.gz"} <= names)
-                self.assertTrue({"AIDrive/SHA256SUMS", "AIDrive/BUILD.json"} <= names)
+                    self.assertTrue({"Handoffry/install.sh", "Handoffry/aidrive-linux-x86_64.tar.gz"} <= names)
+                self.assertTrue({"Handoffry/SHA256SUMS", "Handoffry/BUILD.json"} <= names)
                 self.assertNotEqual(self.run_bundle(root, windows).returncode, 0)
 
     def test_missing_web_or_bad_checksum_refused(self):
@@ -66,7 +66,7 @@ class BundleTests(unittest.TestCase):
                 if not missing:
                     (root / "SHA256SUMS").write_text("bad checksum\n")
                 self.assertNotEqual(self.run_bundle(root, True).returncode, 0)
-                self.assertFalse((root / "AIDrive-setup-windows-x86_64.zip").exists())
+                self.assertFalse((root / "Handoffry-setup-windows-x86_64.zip").exists())
 
 
 if __name__ == "__main__":

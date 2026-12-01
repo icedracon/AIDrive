@@ -1,5 +1,5 @@
 // `aidrive-mcp-server capture`: import Claude Code / Codex session transcripts
-// for one project folder into AIDrive (research/session-memory.md).
+// for one project folder into Handoffry (research/session-memory.md).
 // What leaves the machine: what the user and assistant said, each tool call
 // with its key input (edits as before/after text, new files with their first
 // lines, commands, plans), and the first lines of each tool result, all
@@ -944,7 +944,7 @@ pub async fn sync(
     let (name, folder) = resolve(client, Path::new(&cwd), &bindings);
     let Some(folder) = folder else {
         return Ok(format!(
-            "not captured: {cwd} is not inside a folder bound to an AIDrive space"
+            "not captured: {cwd} is not inside a folder bound to an Handoffry space"
         ));
     };
     if !capture_allowed(&load_consent(), client, &folder) {
@@ -1034,14 +1034,14 @@ async fn write_record(
     let parse = |v: serde_json::Value| -> Result<(String, String), String> {
         match (v["file_id"].as_str(), v["version_id"].as_str()) {
             (Some(f), Some(ver)) => Ok((f.to_owned(), ver.to_owned())),
-            _ => Err(format!("AIDrive refused the record: {v}")),
+            _ => Err(format!("Handoffry refused the record: {v}")),
         }
     };
     let send = |req: reqwest::RequestBuilder| async move {
         req.bearer_auth(&p.token)
             .send()
             .await
-            .map_err(|_| "AIDrive API is unreachable".to_owned())?
+            .map_err(|_| "Handoffry API is unreachable".to_owned())?
             .json::<serde_json::Value>()
             .await
             .map_err(|_| "unexpected response".to_owned())
@@ -1102,13 +1102,13 @@ async fn upload_from(
         }))
         .send()
         .await
-        .map_err(|_| "AIDrive API is unreachable".to_owned())?
+        .map_err(|_| "Handoffry API is unreachable".to_owned())?
         .json()
         .await
         .map_err(|_| "unexpected response".to_owned())?;
     let sid = session["session_id"]
         .as_str()
-        .ok_or_else(|| format!("AIDrive refused the session: {session}"))?;
+        .ok_or_else(|| format!("Handoffry refused the session: {session}"))?;
     let mut inserted = 0;
     let mut pending = Vec::new();
     let mut bytes = 32;
@@ -1174,10 +1174,10 @@ async fn send_events(
         .json(&serde_json::json!({"events": events, "complete": complete}))
         .send()
         .await
-        .map_err(|_| "AIDrive API is unreachable")?;
+        .map_err(|_| "Handoffry API is unreachable")?;
     if !response.status().is_success() {
         return Err(format!(
-            "AIDrive refused capture (HTTP {}); cursor unchanged",
+            "Handoffry refused capture (HTTP {}); cursor unchanged",
             response.status()
         ));
     }
@@ -1272,7 +1272,7 @@ pub async fn run(o: Options) -> Result<(), String> {
 }
 
 // `install-hooks [--remove]`: Claude Code hooks for automatic session state.
-// SessionStart prints the AIDrive brief into the new session (also after
+// SessionStart prints the Handoffry brief into the new session (also after
 // compaction or resume); Stop (after every turn), PreCompact and SessionEnd
 // capture the transcript tail. Only folders bound to a space are affected.
 // Idempotent; other hooks are kept; the previous file is backed up once.
@@ -1286,7 +1286,7 @@ pub fn codex_hooks_path() -> PathBuf {
     home().join(".codex").join("hooks.json")
 }
 
-// Every event an AIDrive hook may sit on; removal looks at all of them.
+// Every event an Handoffry hook may sit on; removal looks at all of them.
 const HOOK_EVENTS: [&str; 7] = [
     "SessionStart",
     "UserPromptSubmit",
@@ -1297,7 +1297,7 @@ const HOOK_EVENTS: [&str; 7] = [
     "SessionEnd",
 ];
 
-// The send_message tool of an AIDrive server, whatever the client named it.
+// The send_message tool of an Handoffry server, whatever the client named it.
 pub const SEND_MATCHER: &str = "mcp__.*aidrive.*__.*";
 
 // Claude Code (documented in code.claude.com/docs/en/hooks): SessionStart
@@ -1427,15 +1427,15 @@ pub fn install_hooks_for(client: &str, remove: bool) -> Result<(), String> {
     fs::write(&tmp, serde_json::to_string_pretty(&settings).unwrap()).map_err(|e| e.to_string())?;
     fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
     if remove {
-        println!("Removed the AIDrive hooks from {}.", path.display());
+        println!("Removed the Handoffry hooks from {}.", path.display());
     } else if client == "claude" {
         println!(
-            "Installed AIDrive hooks in {} (SessionStart brief; capture after every turn, before compaction and at session end; chat inbox: messages for a chat are pushed into it and wake it when idle).\nOnly projects with capture switched on are captured (connect --capture, or capture-consent); messages reach chats in any bound folder. New Claude Code sessions pick this up.",
+            "Installed Handoffry hooks in {} (SessionStart brief; capture after every turn, before compaction and at session end; chat inbox: messages for a chat are pushed into it and wake it when idle).\nOnly projects with capture switched on are captured (connect --capture, or capture-consent); messages reach chats in any bound folder. New Claude Code sessions pick this up.",
             path.display()
         );
     } else {
         println!(
-            "Installed AIDrive hooks in {} (SessionStart brief; capture after every turn; chat inbox: messages for a thread are added at its start, on each prompt and after tools, and at the end of a turn Codex answers them). Codex asks you to trust new hooks before it runs them (/hooks). An idle Codex thread receives its messages on its next prompt. Only projects with capture switched on are captured.",
+            "Installed Handoffry hooks in {} (SessionStart brief; capture after every turn; chat inbox: messages for a thread are added at its start, on each prompt and after tools, and at the end of a turn Codex answers them). Codex asks you to trust new hooks before it runs them (/hooks). An idle Codex thread receives its messages on its next prompt. Only projects with capture switched on are captured.",
             path.display()
         );
     }
@@ -1732,7 +1732,7 @@ mod tests {
         assert!(!redact(pem).0.contains("abc"));
     }
 
-    // SECURITY-REVIEW-2026-11 F2: each of these reached AIDrive unredacted.
+    // SECURITY-REVIEW-2026-11 F2: each of these reached Handoffry unredacted.
     #[test]
     fn redaction_covers_device_keys_env_urls_and_spaced_labels() {
         let device = format!("aidrive_device_{}", "a".repeat(64));
