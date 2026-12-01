@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">Handoffry: keep the work, change the assistant</title>
+  <desc id="desc">Conceptual product graphic showing Claude Code and Codex connected through a local, reviewable project record.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101b17"/><stop offset="1" stop-color="#07110d"/></linearGradient>
+    <linearGradient id="card" x2="1" y2="1"><stop stop-color="#1c3428"/><stop offset="1" stop-color="#102219"/></linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <path d="M0 563C351 459 606 705 1280 407" fill="none" stroke="#83c69b" stroke-opacity=".1" stroke-width="2"/>
+  <rect x="62" y="53" width="44" height="44" rx="11" fill="#17543a"/>
+  <path d="M75 83h5V72h-5zm8 0h5V66h-5zm8 0h5V61h-5z" fill="#c8f0d4"/>
+  <text x="121" y="85" fill="#edf6ef" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="600">Handoffry</text>
+  <text x="1216" y="83" text-anchor="end" fill="#8cae9b" font-family="Segoe UI,Arial,sans-serif" font-size="16" letter-spacing="2">01 / 03</text>
+  <line x1="62" y1="124" x2="1218" y2="124" stroke="#759b83" stroke-opacity=".35"/>
+  <text x="62" y="218" fill="#add2b8" font-family="Segoe UI,Arial,sans-serif" font-size="18" letter-spacing="4">LOCAL WORKSPACE FOR AI CODING</text>
+  <text x="62" y="296" fill="#f5f6ed" font-family="Georgia,serif" font-size="65">Keep the work.</text>
+  <text x="62" y="371" fill="#f5f6ed" font-family="Georgia,serif" font-size="65">Change the assistant.</text>
+  <text x="65" y="420" fill="#b2c6b8" font-family="Segoe UI,Arial,sans-serif" font-size="22">Versioned files, source-linked decisions and reviewable handoffs.</text>
+  <rect x="62" y="492" width="1156" height="135" rx="22" fill="url(#card)" stroke="#6f9a7b" stroke-opacity=".4"/>
+  <text x="96" y="550" fill="#f5f6ed" font-family="Segoe UI,Arial,sans-serif" font-size="24" font-weight="600">Claude Code</text>
+  <text x="477" y="550" fill="#d3f2db" font-family="Segoe UI,Arial,sans-serif" font-size="24" font-weight="600">Project record</text>
+  <text x="1004" y="550" fill="#f5f6ed" font-family="Segoe UI,Arial,sans-serif" font-size="24" font-weight="600">Codex</text>
+  <path d="M275 541h151m-9-8 9 8-9 8M689 541h267m-9-8 9 8-9 8" fill="none" stroke="#91cfa5" stroke-width="2"/>
+  <text x="96" y="584" fill="#91b49d" font-family="Segoe UI,Arial,sans-serif" font-size="16">Handoff with source versions</text>
+  <text x="477" y="584" fill="#91b49d" font-family="Segoe UI,Arial,sans-serif" font-size="16">Stored locally and reviewable</text>
+  <text x="1004" y="584" fill="#91b49d" font-family="Segoe UI,Arial,sans-serif" font-size="16">Continue with context</text>
+  <text x="62" y="679" fill="#789986" font-family="Segoe UI,Arial,sans-serif" font-size="14" letter-spacing="2">CONCEPTUAL FLOW · NOT AN APP SCREENSHOT</text>
+</svg>

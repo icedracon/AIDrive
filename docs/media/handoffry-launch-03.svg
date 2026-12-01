@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">Handoffry: one project, three AI clients</title>
+  <desc id="desc">A product overview of Claude Code, Codex and OpenCode connections, with capture scope clearly stated.</desc>
+  <rect width="1280" height="720" fill="#101a15"/>
+  <rect x="62" y="53" width="44" height="44" rx="11" fill="#17543a"/>
+  <path d="M75 83h5V72h-5zm8 0h5V66h-5zm8 0h5V61h-5z" fill="#c8f0d4"/>
+  <text x="121" y="85" fill="#edf6ef" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="600">Handoffry</text>
+  <text x="1216" y="83" text-anchor="end" fill="#8cae9b" font-family="Segoe UI,Arial,sans-serif" font-size="16" letter-spacing="2">03 / 03</text>
+  <line x1="62" y1="124" x2="1218" y2="124" stroke="#759b83" stroke-opacity=".35"/>
+  <text x="62" y="217" fill="#add2b8" font-family="Segoe UI,Arial,sans-serif" font-size="18" letter-spacing="4">CLIENT CONNECTIONS</text>
+  <text x="62" y="296" fill="#f5f6ed" font-family="Georgia,serif" font-size="65">One project record.</text>
+  <text x="62" y="367" fill="#f5f6ed" font-family="Georgia,serif" font-size="65">Three ways in.</text>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <rect x="62" y="424" width="360" height="149" rx="20" fill="#1b3024" stroke="#63876c"/>
+    <rect x="460" y="424" width="360" height="149" rx="20" fill="#1b3024" stroke="#63876c"/>
+    <rect x="858" y="424" width="360" height="149" rx="20" fill="#1b3024" stroke="#63876c"/>
+    <text x="94" y="478" fill="#f3f6ec" font-size="28" font-weight="600">Claude Code</text>
+    <text x="492" y="478" fill="#f3f6ec" font-size="28" font-weight="600">Codex</text>
+    <text x="890" y="478" fill="#f3f6ec" font-size="28" font-weight="600">OpenCode</text>
+    <text x="94" y="522" fill="#a7c3ac" font-size="18">MCP + session capture</text>
+    <text x="492" y="522" fill="#a7c3ac" font-size="18">MCP + session capture</text>
+    <text x="890" y="522" fill="#a7c3ac" font-size="18">MCP; manual session notes</text>
+  </g>
+  <text x="62" y="631" fill="#b6c7b7" font-family="Segoe UI,Arial,sans-serif" font-size="20">Local API · reviewable handoffs · existing aidrive commands remain compatible</text>
+  <text x="62" y="679" fill="#789986" font-family="Segoe UI,Arial,sans-serif" font-size="14" letter-spacing="2">PRODUCT OVERVIEW · NOT AN APP SCREENSHOT</text>
+</svg>

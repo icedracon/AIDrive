@@ -1,4 +1,4 @@
-# AIDrive — delivery roadmap
+# Handoffry — delivery roadmap
 
 Baseline: 2026-11-17. Product definition: docs/PRODUCT.md. This is a proposed sequence, not a promise that the entire product is ready in 30 days.
 

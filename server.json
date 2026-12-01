@@ -4,7 +4,7 @@
   "title": "Handoffry",
   "description": "Versioned files, evidence-linked memory and governed handoffs through the local Handoffry API.",
   "repository": {
-    "url": "https://github.com/icedracon/AIDrive",
+    "url": "https://github.com/icedracon/Handoffry",
     "source": "github",
     "subfolder": "apps/mcp-server"
   },
