@@ -18,8 +18,8 @@ concurrency:
 
 jobs:
   identity:
-    # Public history carries only GitHub noreply identities: a commit made
-    # with a personal git identity fails here before anyone relies on it.
+    # Check commits introduced by this event. Older GitHub merge commits can
+    # have the account's public author email even when PR commits use noreply.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -30,7 +30,14 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Only noreply authors and committers
         run: |
-          bad=$(git log --format='%ae%n%ce' | sort -u | grep -vE '^([0-9]+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$|^noreply@github\.com$' || true)
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            emails=$(git log --format='%ae%n%ce' "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}")
+          elif [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
+            emails=$(git log -1 --format='%ae%n%ce' "${{ github.sha }}")
+          else
+            emails=$(git log --format='%ae%n%ce' "${{ github.event.before }}..${{ github.sha }}")
+          fi
+          bad=$(printf '%s\n' "$emails" | sort -u | grep -vE '^([0-9]+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$|^noreply@github\.com$' || true)
           if [ -n "$bad" ]; then
             echo "::error::Commits with a non-noreply identity (values withheld):"
             echo "$bad" | wc -l
