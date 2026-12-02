@@ -1,5 +1,5 @@
 // `aidrive-mcp-server connect`: pair this machine's assistant with an
-// Handoffry space without anyone copying a key. The secret is generated here
+// AIDrive space without anyone copying a key. The secret is generated here
 // and only its SHA-256 is sent; the owner approves a short code in the web
 // app; the key is stored in a per-user profile file and the client is
 // registered with its own `mcp add` command, pointing at `serve --profile`.
@@ -41,7 +41,7 @@ struct Device {
     owner_email: String,
 }
 
-/// Assistants Handoffry connects; each has its own profiles, bindings and key.
+/// Assistants AIDrive connects; each has its own profiles, bindings and key.
 pub const CLIENTS: [&str; 3] = ["claude", "codex", "opencode"];
 
 pub fn is_client(name: &str) -> bool {
@@ -61,7 +61,7 @@ fn display_name(client: &str) -> &'static str {
     }
 }
 
-/// Clients whose sessions Handoffry captures through their hooks. OpenCode
+/// Clients whose sessions AIDrive captures through their hooks. OpenCode
 /// exposes plugin events, but the API stores only Claude Code and Codex
 /// sessions, so OpenCode keeps state with session notes and handoffs.
 pub fn captures(client: &str) -> bool {
@@ -176,11 +176,11 @@ pub fn load_profile(name: &str) -> Result<Profile, String> {
         .find_map(|d| fs::read_to_string(d.join(format!("{name}.json"))).ok())
         .ok_or_else(|| {
         format!(
-            "Handoffry profile '{name}' not found. Run: aidrive-mcp-server connect --client {name}"
+            "AIDrive profile '{name}' not found. Run: aidrive-mcp-server connect --client {name}"
         )
     })?;
     serde_json::from_str(&text)
-        .map_err(|_| format!("Handoffry profile '{name}' is unreadable; run connect again"))
+        .map_err(|_| format!("AIDrive profile '{name}' is unreadable; run connect again"))
 }
 
 // Project bindings: client -> folder -> profile name. A `serve --profile
@@ -288,7 +288,7 @@ pub fn consent_command(args: &[String]) -> Result<(), String> {
     };
     let (_, folder) = resolve(&client, &project, &load_bindings());
     let folder =
-        folder.ok_or("This folder is not bound to an Handoffry space; run connect first.")?;
+        folder.ok_or("This folder is not bound to an AIDrive space; run connect first.")?;
     set_consent(&client, &folder, on)?;
     if on {
         println!("Automatic capture is on for {client} sessions in {folder}.\n{RETENTION}");
@@ -450,7 +450,7 @@ pub fn list() -> Result<(), String> {
         .collect();
     if names.is_empty() {
         return Err(
-            "No Handoffry profiles yet. Run: aidrive-mcp-server connect --client claude".to_owned(),
+            "No AIDrive profiles yet. Run: aidrive-mcp-server connect --client claude".to_owned(),
         );
     }
     names.sort();
@@ -751,7 +751,7 @@ async fn claim_device(http: &reqwest::Client, api_url: &str) -> Result<Option<De
         .send()
         .await
     else {
-        return Err(format!("Handoffry API is unreachable at {api_url}"));
+        return Err(format!("AIDrive API is unreachable at {api_url}"));
     };
     if response.status() != reqwest::StatusCode::CREATED {
         return Ok(None);
@@ -759,7 +759,7 @@ async fn claim_device(http: &reqwest::Client, api_url: &str) -> Result<Option<De
     let body: serde_json::Value = response
         .json()
         .await
-        .map_err(|_| "Unexpected response from Handoffry".to_owned())?;
+        .map_err(|_| "Unexpected response from AIDrive".to_owned())?;
     let device = Device {
         api_url: api_url.to_owned(),
         token,
@@ -793,7 +793,7 @@ async fn connect_locally(
         }))
         .send()
         .await
-        .map_err(|_| format!("Handoffry API is unreachable at {}", options.api_url))?;
+        .map_err(|_| format!("AIDrive API is unreachable at {}", options.api_url))?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         let _ = fs::rename(device_path(), device_path().with_extension("revoked.json"));
         return Ok(None);
@@ -804,7 +804,7 @@ async fn connect_locally(
     let body: serde_json::Value = response
         .json()
         .await
-        .map_err(|_| "Unexpected response from Handoffry".to_owned())?;
+        .map_err(|_| "Unexpected response from AIDrive".to_owned())?;
     let profile = Profile {
         api_url: options.api_url.clone(),
         workspace_id: body["workspace_id"].as_str().unwrap_or_default().to_owned(),
@@ -888,7 +888,7 @@ fn finish(options: &Options, profile: &Profile, approved: &str) -> Result<(), St
     if options.register {
         match register(&options.client) {
             Ok(command) => println!(
-                "Registered: {command}\nStart a new {} session to use the Handoffry tools.",
+                "Registered: {command}\nStart a new {} session to use the AIDrive tools.",
                 options.name
             ),
             Err(error) => println!(
@@ -921,11 +921,11 @@ pub async fn open(args: &[String]) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     // A fresh install opens the web app before any assistant is connected;
     // claim the device key the same way connect does (the local key proves
-    // the caller is this computer's Handoffry user) instead of failing.
+    // the caller is this computer's AIDrive user) instead of failing.
     let device = match load_device(&api_url) {
         Some(d) => d,
         None => claim_device(&http, &api_url).await?.ok_or(
-            "This computer could not get an Handoffry device key (local sign-in is off, or another account owns this install). Run: aidrive-mcp-server connect --client claude",
+            "This computer could not get an AIDrive device key (local sign-in is off, or another account owns this install). Run: aidrive-mcp-server connect --client claude",
         )?,
     };
     let response = http
@@ -933,33 +933,31 @@ pub async fn open(args: &[String]) -> Result<(), String> {
         .bearer_auth(&device.token)
         .send()
         .await
-        .map_err(|_| format!("Handoffry API is unreachable at {api_url}"))?;
+        .map_err(|_| format!("AIDrive API is unreachable at {api_url}"))?;
     if !response.status().is_success() {
         return Err(format!(
-            "Handoffry refused the sign-in link ({}).",
+            "AIDrive refused the sign-in link ({}).",
             response.status()
         ));
     }
     let body: serde_json::Value = response
         .json()
         .await
-        .map_err(|_| "Unexpected response from Handoffry".to_owned())?;
+        .map_err(|_| "Unexpected response from AIDrive".to_owned())?;
     let url = body["url"]
         .as_str()
-        .ok_or("Unexpected response from Handoffry")?;
+        .ok_or("Unexpected response from AIDrive")?;
     // The link is an owner sign-in: it goes straight to the browser and is
     // printed only on request (--no-browser), so it does not land in an
     // assistant's output or a captured transcript by accident.
     if browser {
         if open_browser(url) {
-            println!("Handoffry opened in your browser, signed in.");
+            println!("AIDrive opened in your browser, signed in.");
             return Ok(());
         }
         return Err("Could not open a browser. On a computer without one, run: aidrive-mcp-server open --no-browser".into());
     }
-    println!(
-        "Open Handoffry (one-time owner sign-in link, 2 minutes, do not share):\n\n    {url}\n"
-    );
+    println!("Open AIDrive (one-time owner sign-in link, 2 minutes, do not share):\n\n    {url}\n");
     Ok(())
 }
 
@@ -1006,17 +1004,17 @@ pub async fn run(options: Options) -> Result<(), String> {
         }))
         .send()
         .await
-        .map_err(|_| format!("Handoffry API is unreachable at {}", options.api_url))?
+        .map_err(|_| format!("AIDrive API is unreachable at {}", options.api_url))?
         .json()
         .await
-        .map_err(|_| "Unexpected response from Handoffry".to_owned())?;
+        .map_err(|_| "Unexpected response from AIDrive".to_owned())?;
     let code = started["user_code"]
         .as_str()
-        .ok_or_else(|| format!("Handoffry refused the request: {started}"))?;
+        .ok_or_else(|| format!("AIDrive refused the request: {started}"))?;
     let url = started["verification_url"].as_str().unwrap_or_default();
     let shown = format!("{}-{}", &code[..4], &code[4..]);
     println!(
-        "To connect {} to Handoffry, approve this code in your browser:\n\n    {shown}\n\n    {url}\n",
+        "To connect {} to AIDrive, approve this code in your browser:\n\n    {shown}\n\n    {url}\n",
         options.name
     );
     println!(

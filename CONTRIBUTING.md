@@ -28,6 +28,6 @@ Schema changes are new numbered files in `migrations/`; never edit an applied mi
 
 ## License
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in Handoffry by you, as defined in the Apache-2.0 license, shall be dual licensed as below, without any additional terms or conditions.
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in AIDrive by you, as defined in the Apache-2.0 license, shall be dual licensed as below, without any additional terms or conditions.
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.

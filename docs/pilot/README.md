@@ -1,6 +1,6 @@
 # Pilot kit — 6 design partners
 
-Goal (adviser verdict 2026-11-21): six developers who use both Claude Code and Codex on one long project install Handoffry and use it for a week. **Kill or pivot if fewer than 4 of 6 return within 7 days** (the adviser's 3 of 5, kept at the same share). This tests return use; the 30% continuation-time and paid-intent gates in PRODUCT.md need the matched task in [ONBOARDING.md](ONBOARDING.md).
+Goal (adviser verdict 2026-11-21): six developers who use both Claude Code and Codex on one long project install AIDrive and use it for a week. **Kill or pivot if fewer than 4 of 6 return within 7 days** (the adviser's 3 of 5, kept at the same share). This tests return use; the 30% continuation-time and paid-intent gates in PRODUCT.md need the matched task in [ONBOARDING.md](ONBOARDING.md).
 
 | Doc | For |
 |---|---|
@@ -46,4 +46,4 @@ Decision on day 7: ≥4/6 returned → continue to matched comparisons and paid-
 
 ## Recruitment criteria
 
-Uses both Claude Code and Codex weekly on the same ongoing project; switched between them in the last 7 days; can run a local PostgreSQL; agrees to a day-7 count run. Exclude friends who will be polite. Observe their current handover before showing Handoffry (PRODUCT.md pilot plan).
+Uses both Claude Code and Codex weekly on the same ongoing project; switched between them in the last 7 days; can run a local PostgreSQL; agrees to a day-7 count run. Exclude friends who will be polite. Observe their current handover before showing AIDrive (PRODUCT.md pilot plan).

@@ -1,7 +1,7 @@
 // File index helpers (migration 0020): where a file an assistant created
 // lives (machine, absolute path, git worktree and branch), and the brief
 // section that checks registered files past keep_until on this machine.
-// Handoffry never deletes anything: it reports, the assistant decides.
+// AIDrive never deletes anything: it reports, the assistant decides.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

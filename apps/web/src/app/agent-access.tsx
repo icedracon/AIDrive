@@ -110,11 +110,11 @@ export default function AgentAccess({ workspace }: { workspace: { id: string; na
       </form>
       {token && <div className="agent-secret">
         <label>Copy this key now — it will not be shown again<textarea readOnly value={token} spellCheck={false} autoComplete="off" onFocus={(e) => e.target.select()} /></label>
-        <p>Keep it private. For the Handoffry MCP server set <code>AIDRIVE_AGENT_TOKEN</code> to this key and <code>AIDRIVE_WORKSPACE_ID</code> to <code>{workspace.id}</code>.</p>
+        <p>Keep it private. For the AIDrive MCP server set <code>AIDRIVE_AGENT_TOKEN</code> to this key and <code>AIDRIVE_WORKSPACE_ID</code> to <code>{workspace.id}</code>.</p>
         <button className="secondary-button" type="button" onClick={() => setToken(null)}>I saved it — hide key</button>
       </div>}
       {error && <p className="auth-error" role="alert">{error}</p>}
-      {grants === null ? <p aria-busy="true" className="panel-loading">Loading access…</p> : grants.length === 0 ? <p className="empty-line">No keys for this space yet. Create one above and paste it into your assistant’s Handoffry settings.</p> : (
+      {grants === null ? <p aria-busy="true" className="panel-loading">Loading access…</p> : grants.length === 0 ? <p className="empty-line">No keys for this space yet. Create one above and paste it into your assistant’s AIDrive settings.</p> : (
         <ul className="agent-list">{grants.map((g) => <li key={g.id}>
           <div><strong>{g.name}</strong><small>{g.status} · {roleName(g.scope)} · Expires {g.expires_at}</small><small>{g.id}</small></div>
           {g.status !== "revoked" && <ConfirmButton label="Revoke" confirmLabel="Confirm revoke (cannot be undone)" disabled={busy} onConfirm={() => revoke(g.id)}><span className="sr-only"> {g.name}</span></ConfirmButton>}

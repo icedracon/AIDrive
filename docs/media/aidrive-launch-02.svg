@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
-  <title id="title">Handoffry: a decision has a source</title>
+  <title id="title">AIDrive: a decision has a source</title>
   <desc id="desc">Conceptual flow showing that a source-linked decision needs rechecking when the cited file changes.</desc>
   <rect width="1280" height="720" fill="#f1f2e9"/>
   <rect x="62" y="53" width="44" height="44" rx="11" fill="#17543a"/>
   <path d="M75 83h5V72h-5zm8 0h5V66h-5zm8 0h5V61h-5z" fill="#e8f7ea"/>
-  <text x="121" y="85" fill="#14251a" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="600">Handoffry</text>
+  <text x="121" y="85" fill="#14251a" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="600">AIDrive</text>
   <text x="1216" y="83" text-anchor="end" fill="#6d8072" font-family="Segoe UI,Arial,sans-serif" font-size="16" letter-spacing="2">02 / 03</text>
   <line x1="62" y1="124" x2="1218" y2="124" stroke="#9db2a1"/>
   <text x="62" y="219" fill="#2a7552" font-family="Segoe UI,Arial,sans-serif" font-size="18" letter-spacing="4">SOURCE-LINKED DECISIONS</text>

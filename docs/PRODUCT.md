@@ -1,12 +1,12 @@
-# Handoffry product plan
+# AIDrive product plan
 
 Planning baseline: 2026-11-17. This document specifies intended behavior, not implemented functionality.
 
-## Name and compatibility decision (2026-12-01)
+## Name and compatibility decision (2026-12-02)
 
-The owner selected **Handoffry** as the product name. The former AIDrive name collides with an existing [AI Drive product](https://myaidrive.com/), while the selected name communicates assistant handoffs to the current developer audience. The tradeoff is that it may sound narrower than a future general enterprise workspace. Preliminary exact-name web, GitHub repository and crates.io searches found no Handoffry product or crate; this is not a trademark or domain clearance.
+The owner restored **AIDrive** as the product name on 2026-12-02. The prior Handoffry name was too similar to active [Handoff](https://sendhandoff.com/product) and [Handoffy](https://www.getagentdrive.com/) products (checked 2026-12-02). AIDrive also resembles an existing [AI Drive product](https://myaidrive.com/); the owner accepted this discovery tradeoff. This is a product naming decision, not a trademark or domain clearance.
 
-The visible web UI, current product prose, GitHub repository URL and future setup bundles use Handoffry. Existing `aidrive` commands, `aidrive-*` packages, `AIDRIVE_*` settings, MCP Registry identifier and data/config paths retain their published names for compatibility. Already published `alpha.4` downloads retain their original folder and filenames. Rename external listing identifiers and release identifiers only after the new package is tested and those destinations are updated; never silently migrate or duplicate user data.
+The visible web UI, current product prose and future setup bundles use AIDrive. Existing `aidrive` commands, `aidrive-*` packages, `AIDRIVE_*` settings, MCP Registry identifier and data/config paths retain their published names. Published `alpha.4` downloads already use the AIDrive folder and filenames. Update external listing URLs and the GitHub repository URL only when those destinations are changed; never silently migrate or duplicate user data.
 
 Release decision: the 9/10 acceptance contract below and the execution gates in ROADMAP.md govern the first complete pilot release. A polished prototype cannot satisfy them.
 
@@ -22,7 +22,7 @@ An authorized AI can discover previous conversations, inspect other AIs' recorde
 
 The founder's confirmed direction is a common drive with shared conversation history, files, memories, and visibility into the work of other AIs. The long-term scope includes multiple people and agents working together.
 
-Proposed first pilot: one owner per workspace, multiple isolated projects, and two AI provider adapters in the Handoffry chat interface. Initial pilot participants are people already using at least two AI tools on continuing projects. This is a recruitment hypothesis, not a permanent restriction to programming tasks.
+Proposed first pilot: one owner per workspace, multiple isolated projects, and two AI provider adapters in the AIDrive chat interface. Initial pilot participants are people already using at least two AI tools on continuing projects. This is a recruitment hypothesis, not a permanent restriction to programming tasks.
 
 Start with project briefs, Markdown notes, plain text and source files. Proposed initial bounds: 10 MB per file and 100 files per pilot workspace, configurable by the operator. PDF extraction, office editing, images, audio and video follow once the core loop is reliable. A file is searchable only after extraction/indexing completes, and the UI must show that status.
 
@@ -72,7 +72,7 @@ Build a bounded context packet containing authorized project rules, applicable a
 ## Memory and collaboration rules
 
 - All captured conversations in a shared project are discoverable by participants with the relevant permission. Private/global user memories are separate and never inherited silently.
-- The first release stores conversations made inside Handoffry. External conversations require an explicitly supported capture integration or import. MCP tool access alone is not a promise of complete external transcript capture.
+- The first release stores conversations made inside AIDrive. External conversations require an explicitly supported capture integration or import. MCP tool access alone is not a promise of complete external transcript capture.
 - Track capture coverage separately from the source history: complete for a captured turn, partial, failed or imported. No badge may claim complete provider-account history without evidence.
 - Identify the human/agent connection, provider/model when known, task and request for each action. A recorded explanation is not private chain of thought.
 - Show who proposed and who approved a decision. Two agents agreeing is not sufficient to make it true.
@@ -85,7 +85,7 @@ Build a bounded context packet containing authorized project rules, applicable a
 
 ## First release scope
 
-Must have: owner authentication, project isolation, durable files, versions and safe edits; two in-app provider adapters; persistent conversations; source-linked memory approval; retrieval across prior conversations and files; per-agent access; an activity timeline; context preview; selective Passport export and validated import into another authorized Handoffry workspace.
+Must have: owner authentication, project isolation, durable files, versions and safe edits; two in-app provider adapters; persistent conversations; source-linked memory approval; retrieval across prior conversations and files; per-agent access; an activity timeline; context preview; selective Passport export and validated import into another authorized AIDrive workspace.
 
 External MCP integration follows the same service authorization and version rules. A first external client must support context retrieval and explicit handoff creation; support for arbitrary clients is not assumed.
 
@@ -113,9 +113,9 @@ These are release gates to implement and verify, not checks already passed.
 
 ## Pilot and learning plan
 
-Recruit five design partners who have an ongoing project and actually switch AI tools. Observe their current workflow before demonstrating Handoffry. Ask about their most recent transfer, lost information, correction effort, frequency, privacy constraints and current workaround. Do not treat praise of the idea as demand.
+Recruit five design partners who have an ongoing project and actually switch AI tools. Observe their current workflow before demonstrating AIDrive. Ask about their most recent transfer, lost information, correction effort, frequency, privacy constraints and current workaround. Do not treat praise of the idea as demand.
 
-Compare continuation on matched tasks using manual notes, a suitable existing solution and Handoffry. Keep model versions and task conditions recorded; vary task/order to reduce learning bias. Measure time to a correct next action, critical missed constraints, manual corrections, retrieved-source validity and per-task operating cost. Small pilot results are directional evidence.
+Compare continuation on matched tasks using manual notes, a suitable existing solution and AIDrive. Keep model versions and task conditions recorded; vary task/order to reduce learning bias. Measure time to a correct next action, critical missed constraints, manual corrections, retrieved-source validity and per-task operating cost. Small pilot results are directional evidence.
 
 Proposed go/no-go thresholds: at least 30% lower median continuation time with no increase in critical errors; three of five participants independently returning for a second real task within a week; two agreeing to a paid pilot with explicit terms. Record failures and revise the product hypothesis if these gates are missed. These numbers are proposed targets, not market benchmarks.
 
@@ -125,7 +125,7 @@ Initial business hypothesis: charge for a workspace with shared continuity and c
 
 Existing foundation: API health/readiness handlers, a web shell, a database migration with a restricted application role and a locally passing isolation suite (docs/DATABASE.md), an unverified Compose file, CI configuration, lockfiles, and a local MCP health tool. There is no functioning shared memory or document workflow yet. Compose/Docker validation, API-to-database connectivity and live service connectivity remain unresolved. CI has been written but not observed running remotely.
 
-Hexa's public DriveX brief already includes a common filesystem, continuation across AI tools, version history, provenance and per-agent permissions. Handoffry's proposed explicit memory approval, structured Passport and freshness-aware continuation add specificity to that vision; they are not proven exclusive advantages. Source: https://www.hexa.com/ideas/drivex (read 2026-11-17).
+Hexa's public DriveX brief already includes a common filesystem, continuation across AI tools, version history, provenance and per-agent permissions. AIDrive's proposed explicit memory approval, structured Passport and freshness-aware continuation add specificity to that vision; they are not proven exclusive advantages. Source: https://www.hexa.com/ideas/drivex (read 2026-11-17).
 
 Detailed conversations and the full 215-feature proposal have not been supplied. This plan covers the founder's direction established in this chat and the supplied technical roadmap.
 
@@ -198,7 +198,7 @@ The dimensions are informed by [LongMemEval](https://arxiv.org/abs/2410.10813), 
 
 ### Value, usability and operating bounds
 
-Observe five participants completing at least two matched continuation tasks in their current workflow and in Handoffry; counterbalance task/order and include an existing alternative where feasible. Proposed value gate: >=30% lower median paired continuation time, no increase in critical errors, three of five independent returns within seven days, and two expressing willingness to pay for the same concrete pilot offer. Report raw paired results and failures; this small sample does not establish market fit. Contacting participants, spending or publishing still requires the existing applicable authorization.
+Observe five participants completing at least two matched continuation tasks in their current workflow and in AIDrive; counterbalance task/order and include an existing alternative where feasible. Proposed value gate: >=30% lower median paired continuation time, no increase in critical errors, three of five independent returns within seven days, and two expressing willingness to pay for the same concrete pilot offer. Report raw paired results and failures; this small sample does not establish market fit. Contacting participants, spending or publishing still requires the existing applicable authorization.
 
 The usability task includes finding an exact source, explaining the context AI B received, correcting stale memory, and predicting an export's contents. Approval time counts toward task time. If approval overhead erases the benefit, improve candidate quality and review grouping. Review by exception is not silent: auto-accepted records stay labelled and audited, and their undo rate is reported with the approval metric.
 
@@ -210,4 +210,4 @@ Before pilot activation, record per-user daily provider budgets, output-token ce
 
 Observed via web search (project pages and third-party reviews; licences, activity and security not yet checked): several open-source projects already offer shared memory across coding-agent sessions over MCP — [Memorix](https://github.com/AVIDS2/memorix) (many clients incl. Claude Code, Codex, Cursor), [agentmemory](https://www.agent-memory.dev/) (Apache-2.0 per its page; plugins for Claude Code, Codex CLI, Cursor), [Beacon](https://explainx.ai/blog/beacon-asymptote-labs-open-source-cross-harness-agent-memory-claude-code-codex-cursor-2026) (captures Claude Code/Codex/Cursor sessions and distils approved lessons), [projectmem](https://github.com/riponcm/projectmem) (local, MIT), [agent-memory-engine](https://github.com/Ninadnj/agent-memory-engine) and [threadctx](https://threadctx.dev/) (team layer is paid). Locally, Claude Code and Codex keep full session transcripts as JSONL files (134 and 183 on the founder's machine), which is how such tools can capture whole sessions.
 
-Implication: automatic session recall alone is not a differentiator. Handoffry's distinct position is governed shared state — owner-approved decisions tied to exact source versions with freshness, conditional shared files, per-agent grants and revocation, and attributed activity. Founder decision 2026-11-20: study the existing projects, adopt their best techniques and build Handoffry's own session memory on top of its governed model. Comparison, adopted techniques and the proposed design: [research/session-memory.md](research/session-memory.md). Hypothesis, not yet tested with users.
+Implication: automatic session recall alone is not a differentiator. AIDrive's distinct position is governed shared state — owner-approved decisions tied to exact source versions with freshness, conditional shared files, per-agent grants and revocation, and attributed activity. Founder decision 2026-11-20: study the existing projects, adopt their best techniques and build AIDrive's own session memory on top of its governed model. Comparison, adopted techniques and the proposed design: [research/session-memory.md](research/session-memory.md). Hypothesis, not yet tested with users.
