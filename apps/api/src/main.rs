@@ -268,7 +268,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let result = serve().await;
     if let Err(error) = &result {
-        tracing::error!("Handoffry API stopped: {error}");
+        tracing::error!("AIDrive API stopped: {error}");
     }
     result
 }
@@ -329,7 +329,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         let path = local::init_local_key()?;
         tracing::info!(path = %path.display(), "local trust on; devices are claimed with this key");
     }
-    tracing::info!(%address, database = db.is_some(), %web_origin, allow_signup, "Handoffry API listening");
+    tracing::info!(%address, database = db.is_some(), %web_origin, allow_signup, "AIDrive API listening");
     let state = AppState {
         db,
         web_origin,

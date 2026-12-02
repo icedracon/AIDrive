@@ -35,14 +35,14 @@ def main():
     checksums = (dist / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     if not any(line.split() in ([expected, payload.name], [expected, "*" + payload.name]) for line in checksums):
         raise SystemExit("Payload checksum missing or incorrect")
-    bundle_name = "Handoffry-setup-" + args.platform
+    bundle_name = "AIDrive-setup-" + args.platform
     extension = ".zip" if windows else ".tar.gz"
     output = dist / (bundle_name + extension)
     build = dist / ("BUILD-" + args.platform + ".json")
     if output.exists() or build.exists():
         raise SystemExit("Release output exists; nothing overwritten")
     with tempfile.TemporaryDirectory(prefix="aidrive-bundle-") as scratch:
-        stage = pathlib.Path(scratch) / "Handoffry"
+        stage = pathlib.Path(scratch) / "AIDrive"
         stage.mkdir()
         files = [payload.name, "SHA256SUMS", "README.md", "LICENSE-APACHE", "LICENSE-MIT", "THIRD-PARTY-NOTICES.md"]
         files += ["install.cmd", "install.ps1"] if windows else ["install.sh"]
@@ -54,7 +54,7 @@ def main():
         metadata = {"source_revision": args.revision, "platform": args.platform,
                     "payload_sha256": expected, "clean_machine_acceptance": "not established by build"}
         (stage / "BUILD.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-        shutil.make_archive(str(dist / bundle_name), "zip" if windows else "gztar", scratch, "Handoffry")
+        shutil.make_archive(str(dist / bundle_name), "zip" if windows else "gztar", scratch, "AIDrive")
     build.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"bundle": output.name, "payload_verified": True, "source_revision": args.revision}))
 

@@ -1,6 +1,6 @@
 // Disk cleanup on top of the file index (migration 0026). The client measures
 // sizes and free space, finds build folders in bound folders, and writes the
-// brief section that asks what may go. Handoffry never deletes: a passed review
+// brief section that asks what may go. AIDrive never deletes: a passed review
 // date or a full disk is a reason to ask, not permission.
 
 use std::fs;

@@ -135,7 +135,7 @@ fn runtime_hint(pg_bin: &std::path::Path) -> Option<String> {
         .collect();
     (!missing.is_empty()).then(|| {
         format!(
-            "PostgreSQL needs the Microsoft Visual C++ 2015-2022 runtime and {} was not found. Install Handoffry from the complete release folder (it ships these files), or install the Visual C++ Redistributable (x64) from Microsoft.",
+            "PostgreSQL needs the Microsoft Visual C++ 2015-2022 runtime and {} was not found. Install AIDrive from the complete release folder (it ships these files), or install the Visual C++ Redistributable (x64) from Microsoft.",
             missing.join(", ")
         )
     })

@@ -4,7 +4,7 @@
 //
 // Headers cannot tell a browser from a local program (anything can send
 // Origin or Sec-Fetch-Site), so owner rights rest on secrets in the user's
-// Handoffry folders: claiming a device needs local.key, which only the API
+// AIDrive folders: claiming a device needs local.key, which only the API
 // writes, and the web app gets an owner session only through the one-time
 // link a device mints (`aidrive open`). Pilot review 2026-11.
 

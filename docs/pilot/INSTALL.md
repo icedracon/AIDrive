@@ -1,4 +1,4 @@
-# Handoffry pilot install
+# AIDrive pilot install
 
 For a developer who already uses Claude Code and Codex on one project. Everything runs on your computer: PostgreSQL, the API, the web app and a small MCP server each assistant starts. Nothing is sent anywhere else. Budget 30-40 minutes, mostly compile time.
 
@@ -108,13 +108,13 @@ Check from a new session: ask the assistant to call `get_workspace`. It should s
 ⚠ Unverified: whether the Claude Code **desktop** app reads `--scope user` registrations, and whether clients start the MCP server inside the project folder. If `get_workspace` shows a different `process_cwd` and the wrong space, run `aidrive-mcp-server bind --client claude --profile <name> --project <folder>`.
 Assistant keys live 30 days (migration 0018; they were 7 days before 2026-11-22). After that the tools say the key expired and tell the assistant to run `connect` again; the space and its history are kept.
 
-## 5b. Keep every session in Handoffry automatically (once per computer, Claude Code)
+## 5b. Keep every session in AIDrive automatically (once per computer, Claude Code)
 
 ```powershell
 & "$env:LOCALAPPDATA\AIDrive\bin\aidrive-mcp-server.exe" install-hooks
 ```
 
-Each new Claude Code session in your project folder then starts with the Handoffry brief, and after every turn the session is saved (redacted on your computer, private to you and your assistants), with a session record and, at the end, a handoff draft. If a session stops at a usage limit, the next one sees where it left off. Capture is per project: `connect --capture` (or `capture-consent --client claude on` in the folder) switches it on, `capture-consent ... off` switches it off; folders bound before 2026-11-23 start switched on. Undo the hooks with `install-hooks --remove`. Codex: `install-hooks --client codex` writes SessionStart and Stop hooks to `~/.codex/hooks.json` (Codex asks you to trust them once); this is not yet observed in a real Codex session, so step 6 remains the fallback.
+Each new Claude Code session in your project folder then starts with the AIDrive brief, and after every turn the session is saved (redacted on your computer, private to you and your assistants), with a session record and, at the end, a handoff draft. If a session stops at a usage limit, the next one sees where it left off. Capture is per project: `connect --capture` (or `capture-consent --client claude on` in the folder) switches it on, `capture-consent ... off` switches it off; folders bound before 2026-11-23 start switched on. Undo the hooks with `install-hooks --remove`. Codex: `install-hooks --client codex` writes SessionStart and Stop hooks to `~/.codex/hooks.json` (Codex asks you to trust them once); this is not yet observed in a real Codex session, so step 6 remains the fallback.
 
 ## 6. Optional: import earlier sessions
 

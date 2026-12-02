@@ -18,20 +18,20 @@ pub const COMMANDS: &[&str] = &["up", "down", "status", "open", "uninstall"];
 const DEFAULT_API_PORT: u16 = 7480;
 const DEFAULT_PG_PORT: u16 = 7481;
 const CLIENTS: &[&str] = &["claude", "codex", "opencode"];
-// OpenCode has no hooks, so Handoffry cannot capture its sessions.
+// OpenCode has no hooks, so AIDrive cannot capture its sessions.
 const HOOKED: &[&str] = &["claude", "codex"];
 
 const USAGE: &str = "usage:
   aidrive up [--project DIR] [--capture|--no-capture] [--no-connect]
       (AIDRIVE_CAPTURE=on|off answers the capture question in advance)
-      start Handoffry (database, API, web app) and connect Claude Code, Codex
+      start AIDrive (database, API, web app) and connect Claude Code, Codex
       and OpenCode to a space for DIR (default: this folder) the first time
   aidrive status     show what runs where
   aidrive open [--no-browser]
                      open the web app signed in as you (a one-time link
                      straight to your browser; --no-browser prints it)
-  aidrive down       stop Handoffry (data is kept)
-  aidrive uninstall  stop Handoffry and disconnect Claude Code, Codex and
+  aidrive down       stop AIDrive (data is kept)
+  aidrive uninstall  stop AIDrive and disconnect Claude Code, Codex and
                      OpenCode; the data folder and programs stay for you to delete";
 
 #[derive(Serialize, Deserialize, Default)]
@@ -250,7 +250,7 @@ fn up(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     };
     save(&config)?;
     if ours(config.api_port) {
-        println!("Handoffry is already running.");
+        println!("AIDrive is already running.");
     } else {
         if !free(config.api_port) {
             return Err(format!(
@@ -261,17 +261,15 @@ fn up(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             .into());
         }
         start(&config)?;
-        print!("Starting Handoffry (the first start unpacks PostgreSQL, about a minute)");
+        print!("Starting AIDrive (the first start unpacks PostgreSQL, about a minute)");
         io::stdout().flush()?;
         let deadline = Instant::now() + Duration::from_secs(300);
         while !ready(config.api_port) {
             if Instant::now() > deadline || !process_alive() {
                 println!();
-                return Err(format!(
-                    "Handoffry did not become ready; see {}",
-                    log_path().display()
-                )
-                .into());
+                return Err(
+                    format!("AIDrive did not become ready; see {}", log_path().display()).into(),
+                );
             }
             print!(".");
             io::stdout().flush()?;
@@ -293,9 +291,9 @@ fn up(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 // The owner's way into the web app: aidrive-mcp-server mints a one-time
 // link with this computer's device key and hands it to the browser.
 fn open(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    let config = load().ok_or("Handoffry is not set up yet; run: aidrive up")?;
+    let config = load().ok_or("AIDrive is not set up yet; run: aidrive up")?;
     if !ours(config.api_port) {
-        return Err("Handoffry is not running; run: aidrive up".into());
+        return Err("AIDrive is not running; run: aidrive up".into());
     }
     let mcp =
         mcp_server().ok_or("aidrive-mcp-server was not found next to this program or on PATH")?;
@@ -304,7 +302,7 @@ fn open(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     forwarded.extend(args.iter().filter(|a| *a == "--no-browser").cloned());
     let status = std::process::Command::new(mcp).args(&forwarded).status()?;
     if !status.success() {
-        return Err("Handoffry could not open the web app; see the message above.".into());
+        return Err("AIDrive could not open the web app; see the message above.".into());
     }
     Ok(())
 }
@@ -469,7 +467,7 @@ fn connect(config: &mut Config, options: &UpOptions) -> Result<(), Box<dyn std::
         options
             .capture
         .or_else(|| {
-            ask(&format!("\nSave every Claude Code / Codex session in {key} to Handoffry automatically (kept on this computer, redacted, private to you)?"))
+            ask(&format!("\nSave every Claude Code / Codex session in {key} to AIDrive automatically (kept on this computer, redacted, private to you)?"))
         })
         .unwrap_or_else(|| {
             println!("\nSession capture stays off (no terminal to ask). Switch it on later with: aidrive up --project \"{key}\" --capture");
@@ -525,7 +523,7 @@ fn pg_ctl() -> Option<PathBuf> {
 
 fn down() -> Result<(), Box<dyn std::error::Error>> {
     let Some(config) = load() else {
-        println!("Handoffry is not set up here ({}).", root().display());
+        println!("AIDrive is not set up here ({}).", root().display());
         return Ok(());
     };
     if let Some(pid) = pid().filter(|_| process_alive()) {
@@ -560,10 +558,7 @@ fn down() -> Result<(), Box<dyn std::error::Error>> {
     if ours(config.api_port) {
         return Err(format!("something still answers on port {}", config.api_port).into());
     }
-    println!(
-        "Handoffry stopped. Your data stays in {}.",
-        root().display()
-    );
+    println!("AIDrive stopped. Your data stays in {}.", root().display());
     Ok(())
 }
 
@@ -603,7 +598,7 @@ fn uninstall() -> Result<(), Box<dyn std::error::Error>> {
         save(&config)?;
     }
     println!(
-        "\nHandoffry is disconnected. To remove everything, delete these folders:\n  {}  (programs)\n  {}  (your Handoffry data: spaces, files, captured sessions)\n  {}  (connection profiles)",
+        "\nAIDrive is disconnected. To remove everything, delete these folders:\n  {}  (programs)\n  {}  (your AIDrive data: spaces, files, captured sessions)\n  {}  (connection profiles)",
         exe_dir().display(),
         root().display(),
         profiles_dir().display()
@@ -623,7 +618,7 @@ fn profiles_dir() -> PathBuf {
 
 fn status() -> Result<(), Box<dyn std::error::Error>> {
     let Some(config) = load() else {
-        println!("Handoffry is not set up yet. Run: aidrive up");
+        println!("AIDrive is not set up yet. Run: aidrive up");
         return Ok(());
     };
     let state = if ready(config.api_port) {
@@ -643,7 +638,7 @@ fn status() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         "stopped"
     };
-    println!("Handoffry: {state}");
+    println!("AIDrive: {state}");
     println!(
         "Web app and API: {}  (API also at http://127.0.0.1:{})",
         web_url(&config),

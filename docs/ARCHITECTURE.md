@@ -27,7 +27,7 @@ The current SQL migration covers users, workspaces, memberships, files, memories
 
 ## Capture and retrieval
 
-In-app provider adapters persist user-visible input and output through Handoffry. External clients can only contribute content exposed by their permitted integration, explicit handoff tools or user import. Never infer that MCP grants access to all client conversations.
+In-app provider adapters persist user-visible input and output through AIDrive. External clients can only contribute content exposed by their permitted integration, explicit handoff tools or user import. Never infer that MCP grants access to all client conversations.
 
 Index only captured authorized sources. Apply access restrictions before retrieval and again before delivery. Private source material must not leak through shared summaries, embeddings, caches or Passport exports. Store enough lineage to enforce deletion and permission changes across derived data. Do not log secrets or full prompt bodies in ordinary diagnostic logs.
 

@@ -1,9 +1,9 @@
-# Handoffry installer for Windows (no WSL, no admin rights, no Rust or Node).
+# AIDrive installer for Windows (no WSL, no admin rights, no Rust or Node).
 #   irm <release-url>/install.ps1 | iex
 # or, from an extracted release folder: <folder>\install.cmd
-# Run it in your project folder: it installs Handoffry for this Windows user,
+# Run it in your project folder: it installs AIDrive for this Windows user,
 # starts it, and connects Claude Code, Codex and OpenCode to a space for that
-# folder. Running a newer release the same way updates Handoffry; data is kept.
+# folder. Running a newer release the same way updates AIDrive; data is kept.
 
 # ---- Release location: the one setting to change when the release is hosted.
 # A URL (https://.../download) or a local folder that holds the release files.
@@ -25,10 +25,10 @@ if ($release -notmatch '^https?://' -and $release -match '\.zip$') {
     $release = Split-Path -Parent $release
 }
 if ($release -match '/OWNER/') {
-    throw 'This installer has no release location. Run install.cmd from the extracted Handoffry folder, or set AIDRIVE_RELEASE_URL to that folder.'
+    throw 'This installer has no release location. Run install.cmd from the extracted AIDrive folder, or set AIDRIVE_RELEASE_URL to that folder.'
 }
 $bin = if ($env:AIDRIVE_INSTALL_DIR) { $env:AIDRIVE_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'AIDrive\bin' }
-if (-not [Environment]::Is64BitOperatingSystem) { throw 'Handoffry needs 64-bit Windows.' }
+if (-not [Environment]::Is64BitOperatingSystem) { throw 'AIDrive needs 64-bit Windows.' }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("aidrive-install-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Force $work | Out-Null
 
@@ -43,7 +43,7 @@ function Get-ReleaseFile([string]$name) {
 }
 
 try {
-    Write-Host "Downloading Handoffry from $release"
+    Write-Host "Downloading AIDrive from $release"
     $zip = Get-ReleaseFile $asset
     $sums = Get-Content (Get-ReleaseFile 'SHA256SUMS')
     $expected = ($sums | Where-Object { $_ -match "\s\*?$([regex]::Escape($asset))$" } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1

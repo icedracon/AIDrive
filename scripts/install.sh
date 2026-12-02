@@ -1,10 +1,10 @@
 #!/bin/sh
-# Handoffry installer for Linux and macOS (no root, no Rust or Node).
+# AIDrive installer for Linux and macOS (no root, no Rust or Node).
 #   curl -fsSL <release-url>/install.sh | sh
 # or, from an extracted release folder: sh <folder>/install.sh
-# Run it in your project folder: it installs Handoffry for this user, starts it,
+# Run it in your project folder: it installs AIDrive for this user, starts it,
 # and connects Claude Code, Codex and OpenCode to a space for that folder.
-# Running a newer release the same way updates Handoffry; data is kept.
+# Running a newer release the same way updates AIDrive; data is kept.
 set -eu
 
 # ---- Release location: the one setting to change when the release is hosted.
@@ -22,7 +22,7 @@ case "$(uname -s)-$(uname -m)" in
     Linux-aarch64 | Linux-arm64) target=linux-aarch64 ;;
     Darwin-arm64) target=macos-aarch64 ;;
     Darwin-x86_64) target=macos-x86_64 ;;
-    *) echo "Handoffry has no build for $(uname -s) $(uname -m)." >&2; exit 1 ;;
+    *) echo "AIDrive has no build for $(uname -s) $(uname -m)." >&2; exit 1 ;;
 esac
 asset="aidrive-$target.tar.gz"
 # Run from an extracted release folder, the archive next to this script wins.
@@ -35,7 +35,7 @@ case "$release" in
     *.tar.gz) asset="$(basename "$release")"; release="$(dirname "$release")" ;;
 esac
 case "$release" in
-    */OWNER/*) echo "This installer has no release location. Run install.sh from the extracted Handoffry folder, or set AIDRIVE_RELEASE_URL to that folder." >&2; exit 1 ;;
+    */OWNER/*) echo "This installer has no release location. Run install.sh from the extracted AIDrive folder, or set AIDRIVE_RELEASE_URL to that folder." >&2; exit 1 ;;
 esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -49,7 +49,7 @@ fetch() {
     esac
 }
 
-echo "Downloading Handoffry from $release"
+echo "Downloading AIDrive from $release"
 fetch "$asset"
 fetch SHA256SUMS
 expected="$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1; exit }' "$work/SHA256SUMS")"
