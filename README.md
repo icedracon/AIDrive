@@ -193,7 +193,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [
 
 <a href="https://mcprush.com/icedracon/handoffry-mcp"><img width="380" src="https://mcprush.com/badge/aidrive-mcp/card.svg" alt="MCPRush listing for AIDrive" /></a>
 
-The [Glama](https://glama.ai/mcp/servers/icedracon/Handoffry) and [MCPRush](https://mcprush.com/icedracon/handoffry-mcp) listings still have their Handoffry URLs and display names pending an external listing update. The MCP Registry and crates.io package identifiers use `aidrive`. Directory badges and scores are third-party signals; pilot acceptance remains open.
+The [Glama](https://glama.ai/mcp/servers/icedracon/Handoffry) and [MCPRush](https://mcprush.com/icedracon/handoffry-mcp) listings display AIDrive. Their historical Handoffry URLs remain: Glama does not allow changing the repository identifier after creation, and MCPRush permits another address change from 2026-12-31. The MCP Registry and crates.io package identifiers use `aidrive`. Directory badges and scores are third-party signals; pilot acceptance remains open.
 
 - MCP Registry name: `mcp-name: io.github.icedracon/aidrive`
 - Published: [Official MCP Registry, version 0.0.2](https://registry.modelcontextprotocol.io/v0/servers/io.github.icedracon%2Faidrive/versions/0.0.2) and [aidrive-mcp-server 0.0.2 on crates.io](https://crates.io/crates/aidrive-mcp-server), both with the security fix. [server.json](server.json) records the package and stdio launch command.
