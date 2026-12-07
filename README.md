@@ -30,21 +30,32 @@
   <a href="docs/REFERENCE.md">Reference</a>
 </p>
 
+<p align="center">
+  <img src="docs/media/demo-handoff.gif" width="100%" alt="Codex continues a Claude Code handoff with its sources, and the reply goes back to the same Claude Code chat">
+</p>
+
+<p align="center"><sub>Codex picks up a Claude Code handoff with its sources; the answer goes back to the chat that asked. Product animation, not customer data.</sub></p>
+
+**Try it (Windows):** download the [setup ZIP](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-windows-x86_64.zip), extract it, then in your project folder run:
+
+```powershell
+C:\path\to\AIDrive\install.cmd
+```
+
+Linux: `sh /path/to/AIDrive/install.sh` from the [tar.gz](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-linux-x86_64.tar.gz). No admin rights, Docker or system PostgreSQL. More in [Install](#install).
+
 > [!WARNING]
 > **Experimental source preview.** Initial pilot testing has been completed. Final clean-machine package acceptance remains open. [ROADMAP.md](ROADMAP.md) records what is verified and what is not. Read [Limits](#limits) before you rely on it.
 
-> [!IMPORTANT]
-> **Security fix after the pilot review (2026-11-26).** The review found that any program on the computer could make itself the owner of a packaged install, and that an assistant's proposed rule could skip review. Both are fixed in `v0.0.1-alpha.3` and `aidrive-mcp-server` 0.0.2: owner sign-in now needs a one-time link from `aidrive open`, and assistant rules wait for you. Do not use the older `alpha.2` archives. Details: [security review, P1 and P2](docs/SECURITY-REVIEW-2026-11.md).
+## Why AIDrive
+
+Using two or three AI coding assistants on one project means each session starts cold, decisions get lost between tools, and one assistant quietly overwrites another's work. AIDrive gives them one shared, governed project state.
 
 <p align="center">
   <img src="docs/media/aidrive-launch-01.png" width="100%" alt="Conceptual AIDrive flow from Claude Code through a local project record to Codex">
 </p>
 
 The diagrams show product workflows, not screenshots or customer data.
-
-## Why AIDrive
-
-Using two or three AI coding assistants on one project means each session starts cold, decisions get lost between tools, and one assistant quietly overwrites another's work. AIDrive gives them one shared, governed project state.
 
 | Keep work safe | Carry context forward | Stay in control |
 | :--- | :--- | :--- |
@@ -169,6 +180,9 @@ Architecture, database and threat model: [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 - [ ] Semantic search (measured, not enabled)
 - [ ] Waking an idle Codex desktop chat: experimental and off by default (one opted-in local chat via `codex queue`); see docs/pilot/PRODUCT-PLAN.md
 - [ ] macOS release, hosted or multi-user deployment
+
+> [!IMPORTANT]
+> **Security fix after the pilot review (2026-11-26).** The review found that any program on the computer could make itself the owner of a packaged install, and that an assistant's proposed rule could skip review. Both are fixed in `v0.0.1-alpha.3` and `aidrive-mcp-server` 0.0.2: owner sign-in now needs a one-time link from `aidrive open`, and assistant rules wait for you. Do not use the older `alpha.2` archives. Details: [security review, P1 and P2](docs/SECURITY-REVIEW-2026-11.md).
 
 ## Limits
 
