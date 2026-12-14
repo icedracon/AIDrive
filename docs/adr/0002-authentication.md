@@ -15,7 +15,7 @@ G1 requires server-validated identity and a secure session lifecycle. The pilot 
 | Argon2id password + opaque server sessions | Few, maintained primitives (RustCrypto `argon2`, `sha2`, `getrandom` already in the lockfile); works offline and on `localhost`; revocation is a row update | Passwords are not phishing-resistant; needs a breached-password list and recovery flow |
 | Passkeys (WebAuthn, `webauthn-rs` 0.6.x) | Phishing-resistant; NIST AAL2 requires offering such an option | Pre-1.0, MPL-2.0, server-side ceremony state, account recovery still needs a second path; heavier first slice |
 | External OIDC provider | Delegates credential storage and MFA | Requires third-party registration and network access for local development; adds an external dependency the pilot has not authorized |
-| Hosted auth SaaS | Fast to integrate | Spend and data residency decisions belong to the founder; identity would live outside the system of record |
+| Hosted auth SaaS | Fast to integrate | Identity would live outside the local system of record |
 
 ## Decision
 

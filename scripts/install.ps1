@@ -7,7 +7,7 @@
 
 # ---- Release location: the one setting to change when the release is hosted.
 # A URL (https://.../download) or a local folder that holds the release files.
-$DefaultRelease = 'https://github.com/OWNER/aidrive/releases/latest/download'
+$DefaultRelease = 'https://github.com/icedracon/AIDrive/releases/latest/download'
 # ----
 
 $ErrorActionPreference = 'Stop'
@@ -56,7 +56,7 @@ try {
     New-Item -ItemType Directory -Force $bin | Out-Null
     # An assistant may still be running the MCP server; Windows lets a running
     # program be renamed but not replaced.
-    foreach ($exe in 'aidrive.exe', 'aidrive-mcp-server.exe') {
+    foreach ($exe in 'aidrive.exe', 'aidrive-mcp-server.exe', 'aidrive-extract.exe') {
         $path = Join-Path $bin $exe
         if (Test-Path $path) {
             $aside = "$exe.old"
@@ -87,5 +87,6 @@ try {
 # throw, not exit: under `irm | iex` exit would close the person's window.
 if ($LASTEXITCODE -ne 0) { throw "aidrive up failed (exit $LASTEXITCODE); see the messages above." }
 # Signs you into the web app with a one-time link; nothing to do if it fails.
+if ($env:AIDRIVE_NO_OPEN) { return }
 & (Join-Path $bin 'aidrive.exe') open
 if ($LASTEXITCODE -ne 0) { Write-Host "Open the web app later with: aidrive open" }

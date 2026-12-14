@@ -33,6 +33,10 @@ fn map(error: sqlx::Error) -> ApiError {
         Some("22007") | Some("22008") | Some("22P02") | Some("23514") | Some("23502") => invalid(),
         // Another person already captured a session with this external id.
         Some("AD409") => ApiError(StatusCode::CONFLICT, "session_belongs_to_another_person"),
+        Some("AD426") => ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "recapture_authorization_required",
+        ),
         _ => db_error(error),
     }
 }
@@ -288,7 +292,7 @@ struct Hit {
     rank: f32,
 }
 
-type HitRow = (
+pub(super) type HitRow = (
     String,
     String,
     String,
@@ -298,6 +302,32 @@ type HitRow = (
     String,
     f32,
 );
+
+pub(super) const ADJACENT_ANSWERS: &str = "user_keys AS MATERIALIZED (SELECT session_id, ordinal + 1 AS next_ordinal, coverage, rank \
+                 FROM kept WHERE role = 'user'), \
+             answers AS (SELECT a.session_id, a.ordinal, a.role, a.at, a.body, k.coverage, (k.rank * 0.999)::real AS rank \
+                 FROM user_keys k JOIN session_events a ON a.session_id = k.session_id AND a.ordinal = k.next_ordinal \
+                 WHERE a.workspace_id = $1::uuid AND a.role = 'assistant')";
+
+pub(super) fn planned_search_sql(answers: &str) -> String {
+    let coverage = crate::search::coverage("e.search");
+    let need = crate::search::NEED;
+    format!(
+        "WITH query AS (SELECT to_tsquery('simple', $2) AS tsq), \
+                 hits AS (SELECT e.session_id, e.ordinal, e.role, e.at, e.body, {coverage} AS coverage, \
+                                 ts_rank_cd(e.search, query.tsq) AS rank \
+                          FROM session_events e, query WHERE e.workspace_id = $1::uuid AND e.search @@ query.tsq), \
+                 kept AS (SELECT * FROM hits WHERE coverage >= {need}), \
+                 {answers}, \
+                 best AS (SELECT DISTINCT ON (session_id, ordinal) * FROM (SELECT * FROM kept UNION ALL SELECT * FROM answers) u \
+                          ORDER BY session_id, ordinal, coverage DESC, rank DESC) \
+                 SELECT b.session_id::text, s.client, s.label, b.ordinal, b.role, \
+                        to_char(b.at AT TIME ZONE 'UTC', {STAMP}), \
+                        ts_headline('simple', b.body, query.tsq, 'MaxWords=40, MinWords=12, StartSel=«, StopSel=»'), b.rank \
+                 FROM best b JOIN sessions s ON s.workspace_id = $1::uuid AND s.id = b.session_id, query \
+                 ORDER BY b.coverage DESC, b.rank DESC, b.at DESC NULLS LAST LIMIT $3"
+    )
+}
 
 // Lexical first (research/session-memory.md §8): websearch syntax over the
 // 'simple' configuration so Armenian and English both match. Loose recall:
@@ -319,30 +349,7 @@ async fn search(
     let mut tx = access(&state, &principal, &workspace, false).await?;
     let planned = crate::search::planned(q.q.trim());
     let sql = match &planned {
-        // A source must match half of the content terms; a matched question
-        // brings its answer (the next assistant event) right after it.
-        Some(_) => {
-            let coverage = crate::search::coverage("e.search");
-            let need = crate::search::NEED;
-            format!(
-                "WITH query AS (SELECT to_tsquery('simple', $2) AS tsq), \
-                 hits AS (SELECT e.session_id, e.ordinal, e.role, e.at, e.body, {coverage} AS coverage, \
-                                 ts_rank_cd(e.search, query.tsq) AS rank \
-                          FROM session_events e, query WHERE e.workspace_id = $1::uuid AND e.search @@ query.tsq), \
-                 kept AS (SELECT * FROM hits WHERE coverage >= {need}), \
-                 answers AS (SELECT a.session_id, a.ordinal, a.role, a.at, a.body, k.coverage, (k.rank * 0.999)::real AS rank \
-                             FROM kept k JOIN session_events a ON a.workspace_id = $1::uuid AND a.session_id = k.session_id \
-                                  AND a.ordinal = k.ordinal + 1 \
-                             WHERE k.role = 'user' AND a.role = 'assistant'), \
-                 best AS (SELECT DISTINCT ON (session_id, ordinal) * FROM (SELECT * FROM kept UNION ALL SELECT * FROM answers) u \
-                          ORDER BY session_id, ordinal, coverage DESC, rank DESC) \
-                 SELECT b.session_id::text, s.client, s.label, b.ordinal, b.role, \
-                        to_char(b.at AT TIME ZONE 'UTC', {STAMP}), \
-                        ts_headline('simple', b.body, query.tsq, 'MaxWords=40, MinWords=12, StartSel=«, StopSel=»'), b.rank \
-                 FROM best b JOIN sessions s ON s.workspace_id = $1::uuid AND s.id = b.session_id, query \
-                 ORDER BY b.coverage DESC, b.rank DESC, b.at DESC NULLS LAST LIMIT $3"
-            )
-        }
+        Some(_) => planned_search_sql(ADJACENT_ANSWERS),
         None => format!(
             "WITH query AS (SELECT {MATCH_QUERY} AS tsq) \
          SELECT e.session_id::text, s.client, s.label, e.ordinal, e.role, \
@@ -630,6 +637,37 @@ struct RecaptureAuthorization {
     agent_id: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct CaptureAuthorizationQuery {
+    session: Option<String>,
+}
+
+async fn capture_authorization(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(workspace): Path<String>,
+    Query(q): Query<CaptureAuthorizationQuery>,
+) -> Result<Json<bool>, ApiError> {
+    if let Some(session) = &q.session {
+        ids(&[session])?;
+    }
+    let mut tx = access(&state, &principal, &workspace, true).await?;
+    sqlx::query("SELECT app.lock_file_access($1::uuid, true)")
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    let allowed = match q.session {
+        None => true,
+        Some(session) => sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions
+            WHERE workspace_id = $1::uuid AND id = $2::uuid AND actor_id = app.current_user_id()
+              AND recapture_authorized AND recapture_agent_id IS NOT DISTINCT FROM nullif(current_setting('app.agent_id', true), '')::uuid)")
+            .bind(&workspace).bind(session).fetch_one(&mut *tx).await.map_err(db_error)?,
+    };
+    tx.commit().await.map_err(db_error)?;
+    Ok(Json(allowed))
+}
+
 async fn authorize_recapture(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -652,11 +690,52 @@ async fn authorize_recapture(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Move {
+    to: String,
+}
+
+// Owner-only: re-files a session into another space the owner owns (sessions
+// captured into "Unsorted" before their folder was bound).
+async fn move_session(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((workspace, session)): Path<(String, String)>,
+    Json(body): Json<Move>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    ids(&[&workspace, &session, &body.to])?;
+    let mut tx = scoped(pool(&state)?, &user.id, Some(&workspace)).await?;
+    let moved: Option<String> =
+        sqlx::query_scalar("SELECT app.move_session($1::uuid, $2::uuid, $3::uuid)::text")
+            .bind(&workspace)
+            .bind(&session)
+            .bind(&body.to)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(
+                |e| match e.as_database_error().and_then(|d| d.code()).as_deref() {
+                    Some("AD410") => ApiError(StatusCode::CONFLICT, "session_cited_as_evidence"),
+                    Some("42501") => ApiError(StatusCode::NOT_FOUND, "not_found"),
+                    _ => map(e),
+                },
+            )?;
+    tx.commit().await.map_err(db_error)?;
+    let moved = moved.ok_or(ApiError(StatusCode::NOT_FOUND, "not_found"))?;
+    Ok(Json(
+        serde_json::json!({ "session_id": moved, "workspace_id": body.to }),
+    ))
+}
+
 pub fn routes() -> Router<AppState> {
     let shared = |prefix: &str| {
         Router::new()
             .route(&format!("{prefix}/sessions"), get(list).post(upsert))
             .route(&format!("{prefix}/sessions/search"), get(search))
+            .route(
+                &format!("{prefix}/sessions/capture-authorization"),
+                get(capture_authorization),
+            )
             .route(
                 &format!("{prefix}/chats/{{chat}}/transcript"),
                 get(transcript),
@@ -676,6 +755,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/workspaces/{id}/sessions/{session}/visibility",
             post(set_visibility),
+        )
+        .route(
+            "/workspaces/{id}/sessions/{session}/move",
+            post(move_session),
         )
 }
 
@@ -703,7 +786,10 @@ mod tests {
             url.contains("55449/aidrive_chunks")
                 || private_cluster
                     .as_deref()
-                    .is_some_and(|p| p.starts_with("/tmp/aidrive-pg.") && url.contains(p)),
+                    .is_some_and(|p| p.starts_with("/tmp/aidrive-pg.") && url.contains(p))
+                || (std::env::var("AIDRIVE_TEST_CLUSTER_NATIVE")
+                    .is_ok_and(|p| p.contains("/aidrive-pg."))
+                    && url.contains("host=127.0.0.1&")),
             "isolated synthetic fixture only"
         );
         let db = sqlx::postgres::PgPoolOptions::new()
@@ -779,6 +865,54 @@ mod tests {
             "{base}/{}/recapture-authorization",
             sid["session_id"].as_str().unwrap()
         );
+        let legacy = serde_json::json!({"key":"old","ordinal":2,"role":"user","text":"historical"});
+        let probe = format!(
+            "{base}/capture-authorization?session={}",
+            sid["session_id"].as_str().unwrap()
+        );
+        let (status, allowed, _) =
+            send(&app, "GET", &probe, &cookie, serde_json::Value::Null).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(allowed, false);
+        let (status, _, _) = send(
+            &app,
+            "POST",
+            &path,
+            &cookie,
+            serde_json::json!({"events":[legacy]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let admin = sqlx::PgPool::connect(&std::env::var("AIDRIVE_FIXTURE_ADMIN_URL").unwrap())
+            .await
+            .unwrap();
+        sqlx::query("UPDATE session_events SET capture_provenance_known = false WHERE workspace_id = $1::uuid AND session_id = $2::uuid AND event_key = 'old'")
+            .bind(ws).bind(sid["session_id"].as_str().unwrap()).execute(&admin).await.unwrap();
+        let hash: String = crate::auth::token_hash("historical")
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let mut replay = legacy;
+        replay["chunk_index"] = 0.into();
+        replay["chunk_count"] = 1.into();
+        replay["content_sha256"] = hash.clone().into();
+        replay["legacy_sha256"] = hash.into();
+        for (ordinal, reason) in [
+            (3, "invalid_session"),
+            (2, "recapture_authorization_required"),
+        ] {
+            replay["ordinal"] = ordinal.into();
+            let (status, body, _) = send(
+                &app,
+                "POST",
+                &path,
+                &cookie,
+                serde_json::json!({"events":[replay]}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(body["error"], reason);
+        }
         let (status, _, _) = send(
             &app,
             "POST",
@@ -788,6 +922,20 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, allowed, _) =
+            send(&app, "GET", &probe, &cookie, serde_json::Value::Null).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(allowed, true);
+        let (status, body, _) = send(
+            &app,
+            "POST",
+            &path,
+            &cookie,
+            serde_json::json!({"events":[replay]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["inserted"], 0);
         let (status, _, _) = send(
             &app,
             "POST",
@@ -829,11 +977,12 @@ mod tests {
                 .await;
                 assert_eq!(status, StatusCode::OK, "{result}");
                 if replay == 0 && index == 0 {
-                    let (status, _, _) =
+                    let (status, visible, _) =
                         send(&app, "GET", &path, &cookie, serde_json::Value::Null).await;
+                    assert_eq!(status, StatusCode::OK);
+                    assert_eq!(visible.as_array().unwrap().len(), 1);
                     assert_eq!(
-                        status,
-                        StatusCode::NOT_FOUND,
+                        visible[0]["text"], "historical",
                         "partial fragments became visible"
                     );
                 }
@@ -842,7 +991,7 @@ mod tests {
         let (status, result, _) = send(&app, "GET", &path, &cookie, serde_json::Value::Null).await;
         assert_eq!(status, StatusCode::OK);
         let events = result.as_array().unwrap();
-        assert_eq!(events.len(), 1);
+        assert_eq!(events.len(), 2);
         assert!(events[0]["text"].as_str().unwrap() == text);
         println!(
             "PASS >2MiB text through bounded HTTP JSON requests, hidden partial upload, canonical response, replay"

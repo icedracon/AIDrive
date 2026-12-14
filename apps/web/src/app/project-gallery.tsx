@@ -4,6 +4,7 @@ import { useState, type CSSProperties } from "react";
 import { ArrowUpRight, ArrowsClockwise, ChatsCircle, Check, FileText, FolderSimple, MagnifyingGlass, Plus, SlidersHorizontal } from "@phosphor-icons/react";
 import { projectIdentity } from "./project-identity";
 import ProjectMark from "./project-mark";
+import FirstRun from "./first-run";
 import styles from "./project-gallery.module.css";
 
 export type Project = { id: string; name: string; role: string };
@@ -37,6 +38,7 @@ export default function ProjectGallery({ projects, summaries, detailsLoading, de
   const [order, setOrder] = useState("asc");
   const matching = (projects ?? []).filter(project => (scope !== "owned" || project.role === "owner") && `${project.name} ${project.id}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).sort((a, b) => (order === "asc" ? 1 : -1) * (a.name.localeCompare(b.name) || a.id.localeCompare(b.id)));
 
+  if (!error && projects !== null && projects.length === 0) return <div className={styles.gallery}><FirstRun /></div>;
   return <div className={styles.gallery}>
     <header className={styles.heading}>
       <div><p className={styles.eyebrow}>YOUR WORK, IN ITS OWN SPACE</p><h2 id="spaces-title" tabIndex={-1}>Choose a project<span>.</span></h2><p className={styles.description}>A home for every idea. Pick up where you left off.</p></div>

@@ -80,3 +80,36 @@ async fn pairing_flow_against_live_database() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     println!("PASS pairing: hash-only start, idempotent replay, secret-bound status, owner-only approval into own workspace, paired secret works as agent key, decided once");
 }
+
+// No database needed: the budget is checked before the database is asked,
+// so allowed starts end in 503 here and the one past the budget in 429.
+#[tokio::test]
+async fn pairing_starts_are_limited_per_peer_address() {
+    use axum::extract::ConnectInfo;
+    async fn start_from(peer: &str) -> StatusCode {
+        let body = format!(
+            r#"{{"pairing_id":"{}","client_name":"probe","token_sha256":"{}"}}"#,
+            uuid_v4(),
+            "ab".repeat(32)
+        );
+        let mut request = Request::builder()
+            .method("POST")
+            .uri("/agent/pairing")
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(peer.parse::<std::net::SocketAddr>().unwrap()));
+        app(state(None)).oneshot(request).await.unwrap().status()
+    }
+    fn uuid_v4() -> String {
+        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        format!("00000000-0000-4000-8000-{:012x}", n % (1u128 << 48))
+    }
+    for _ in 0..crate::pairing::STARTS_PER_WINDOW {
+        assert_eq!(start_from("203.0.113.77:5000").await, StatusCode::SERVICE_UNAVAILABLE);
+    }
+    assert_eq!(start_from("203.0.113.77:5001").await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(start_from("203.0.113.78:5000").await, StatusCode::SERVICE_UNAVAILABLE);
+}

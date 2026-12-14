@@ -1,0 +1,32 @@
+# Dependency and Actions updates: weekly, grouped to keep the number of pull
+# requests small, and only for versions published at least 7 days ago, so a
+# freshly published (or hijacked) release ages before it is proposed.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/apps/desktop/src-tauri"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directories: ["/apps/web", "/apps/desktop"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

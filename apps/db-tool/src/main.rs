@@ -13,9 +13,19 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn output(command: &mut Command) -> Result<String> {
-    let Output { status, stdout, .. } = command.output()?;
+    let Output {
+        status,
+        stdout,
+        stderr,
+    } = command.output()?;
     if !status.success() {
-        return Err("schema reference/dump command failed; check local PostgreSQL tools and connection settings".into());
+        let detail = String::from_utf8_lossy(&stderr);
+        let tail: Vec<&str> = detail.lines().rev().take(3).collect();
+        return Err(format!(
+            "schema reference/dump command failed; check local PostgreSQL tools and connection settings ({})",
+            tail.into_iter().rev().collect::<Vec<_>>().join(" | ")
+        )
+        .into());
     }
     Ok(String::from_utf8(stdout)?)
 }
@@ -48,7 +58,12 @@ async fn adopt_initial(
     if ledger {
         return Err("a migration ledger already exists; use normal migration validation".into());
     }
-    let expected = output(Command::new("bash").arg(root.join("scripts/db-reference.sh")))?;
+    // On Windows a bare "bash" resolves to System32's WSL launcher, not Git Bash.
+    let bash = std::env::var_os("AIDRIVE_BASH").unwrap_or_else(|| "bash".into());
+    let script = root.join("scripts/db-reference.sh");
+    let script = script.to_string_lossy();
+    let script = script.trim_start_matches(r"\\?\").replace('\\', "/");
+    let expected = output(Command::new(bash).arg(script))?;
     let mut transaction = connection.begin().await?;
     // Keep existing tables stable while pg_dump reads the exported snapshot.
     transaction.execute("LOCK TABLE public.users, public.workspaces, public.memberships, public.files, public.memories, public.memory_sources IN SHARE ROW EXCLUSIVE MODE").await?;

@@ -1,3 +1,8 @@
 [env]
 # PostgreSQL major version bundled into aidrive-api (embedded-db feature).
 POSTGRESQL_VERSION = "=17.12.0"
+
+# Our Windows programs carry the C runtime, so they run on a Windows without
+# the Visual C++ redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

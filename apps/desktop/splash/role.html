@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIDrive</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #101513; --card: #151c19; --line: #34413b; --text: #f1eee6; --muted: #b9bdb6;
+    --accent: #8be3b0; --accent-hi: #a3edc1; --error: #f0a39b;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); padding: 22px 30px 24px; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size: 1.95rem; font-weight: 700; margin: 0 0 18px; letter-spacing: .2px; }
+  h2 { font-family: Georgia, "Times New Roman", serif; font-size: 1.3rem; font-weight: 700; margin: 22px 0 10px; }
+  .who { border: 1px solid var(--line); border-radius: 8px; padding: 12px 18px; background: var(--card); line-height: 1.75; font-size: 1.02rem; }
+  .who b { font-weight: 650; margin-right: 6px; }
+  .who span { word-break: break-word; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 2px 16px; margin: 0; background: var(--card); }
+  legend { position: absolute; left: -9999px; }
+  label.choice { display: flex; align-items: center; gap: 14px; padding: 9px 2px; font-size: 1.05rem; cursor: pointer; border-top: 1px solid var(--line); }
+  label.choice:first-of-type { border-top: 0; }
+  label.choice input { width: 19px; height: 19px; accent-color: var(--accent); margin: 0; }
+  .note { color: var(--muted); margin: 12px 0 0; font-size: .95rem; }
+  .actions { display: flex; justify-content: space-between; gap: 18px; margin-top: 20px; }
+  button { font-size: 1.05rem; padding: 11px 26px; border-radius: 6px; cursor: pointer; font-weight: 600; min-width: 150px; }
+  button.deny { background: transparent; color: var(--text); border: 1px solid #8a918d; }
+  button.approve { background: var(--accent); color: #0d2318; border: 1px solid var(--accent); }
+  button.approve:hover { background: var(--accent-hi); }
+  button:disabled { opacity: .55; cursor: default; }
+  button:focus-visible { outline: 2px solid #f1eee6; outline-offset: 2px; }
+  .error { color: var(--error); margin: 10px 0 0; min-height: 1.2em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="main" hidden>
+  <h1 id="heading">Access for one session</h1>
+  <div class="who">
+    <div><b>Assistant:</b><span id="v-agent"></span></div>
+    <div><b>Space:</b><span id="v-space"></span></div>
+    <div><b>Session:</b><span id="v-session"></span></div>
+    <div><b>Reason:</b><span id="v-reason"></span></div>
+  </div>
+  <h2>Duration</h2>
+  <fieldset>
+    <legend>Duration</legend>
+    <label class="choice"><input type="radio" name="duration" value="1h" checked> 1 hour</label>
+    <label class="choice"><input type="radio" name="duration" value="8h"> 8 hours</label>
+    <label class="choice"><input type="radio" name="duration" value="24h"> 24 hours</label>
+    <label class="choice"><input type="radio" name="duration" value="revoke"> Until I revoke</label>
+  </fieldset>
+  <p class="note" id="note"></p>
+  <div class="actions">
+    <button type="button" class="deny" id="deny" autofocus>Deny</button>
+    <button type="button" class="approve" id="approve">Approve for 1 hour</button>
+  </div>
+  <p class="error" id="error" role="alert"></p>
+</main>
+<p class="error" id="gone" hidden></p>
+<script>
+  const invoke = (cmd, args) => (window.__TAURI_INTERNALS__ || window.__TAURI__.core).invoke(cmd, args);
+  const $ = (id) => document.getElementById(id);
+  const id = new URLSearchParams(location.search).get("id") || "";
+  const words = { "1h": "for 1 hour", "8h": "for 8 hours", "24h": "for 24 hours", "revoke": "until I revoke" };
+  const duration = () => document.querySelector('input[name="duration"]:checked').value;
+  const label = () => { $("approve").textContent = "Approve " + words[duration()]; };
+  document.querySelectorAll('input[name="duration"]').forEach((r) => r.addEventListener("change", label));
+  // Enter never approves: only a click on Approve, or Space on it after
+  // moving the focus there on purpose.
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && document.activeElement === $("approve")) e.preventDefault();
+    if (e.key === "Escape") invoke("role_close");
+  });
+  async function decide(approve) {
+    $("deny").disabled = $("approve").disabled = true;
+    $("error").textContent = "";
+    try {
+      await invoke("role_decide", { id, approve, duration: approve ? duration() : null });
+      invoke("role_close");
+    } catch (e) {
+      $("error").textContent = String(e);
+      $("deny").disabled = $("approve").disabled = false;
+    }
+  }
+  $("deny").onclick = () => decide(false);
+  $("approve").onclick = () => decide(true);
+  (async () => {
+    try {
+      const r = await invoke("role_request", { id });
+      const role = r.role === "grand" ? "grand" : "medium";
+      document.title = "AIDrive - Approve " + role + " access";
+      $("heading").textContent = (role === "grand" ? "Grand" : "Medium") + " access for one session";
+      $("v-agent").textContent = r.agent_name;
+      $("v-space").textContent = r.workspace_name;
+      $("v-session").textContent = r.chat_label ? '"' + r.chat_label + '"' : (r.chat_cwd || "a chat");
+      $("v-reason").textContent = r.reason;
+      $("note").textContent = "Only this session gets " + role + ". Other " + r.agent_name + " sessions keep their role.";
+      $("main").hidden = false;
+      $("deny").focus();
+    } catch (e) {
+      $("gone").textContent = String(e);
+      $("gone").hidden = false;
+    }
+  })();
+</script>
+</body>
+</html>

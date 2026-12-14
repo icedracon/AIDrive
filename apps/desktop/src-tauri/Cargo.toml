@@ -1,0 +1,52 @@
+[package]
+name = "aidrive-desktop"
+version = "0.0.2"
+edition = "2024"
+rust-version = "1.92"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/icedracon/AIDrive"
+authors = ["icedracon"]
+description = "AIDrive Desktop: runs PostgreSQL and the AIDrive API on this computer and shows the dashboard."
+publish = false
+
+# Its own workspace: Tauri's dependency tree stays out of the server's
+# Cargo.lock and out of `cargo test --workspace` at the repository root.
+[workspace]
+
+[lib]
+name = "aidrive_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "aidrive-desktop"
+path = "src/main.rs"
+required-features = ["app"]
+
+[features]
+default = ["custom-protocol", "app"]
+custom-protocol = ["tauri/custom-protocol"]
+# This crate as an app: its build script runs tauri-build (stages stack/
+# into target/<profile>, embeds the Windows resources). An app that embeds
+# the library turns default features off, so only its own tauri-build owns
+# stack/ and the resources, and parallel builds do not race.
+app = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# image-png decodes the bundled icon for the tray status overlay.
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# Same pin as apps/api: the device token is sent as its SHA-256, like aidrive-mcp-server does.
+sha2 = "=0.10.9"
+# Windows notifications with buttons (role requests). Already in the tree
+# through Tauri at this version; only these binding features are added.
+windows = { version = "=0.62.2", features = ["Foundation", "Data_Xml_Dom", "UI_Notifications"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

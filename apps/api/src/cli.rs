@@ -9,7 +9,7 @@ use std::{
     io::{self, BufRead, IsTerminal, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     thread,
     time::{Duration, Instant},
 };
@@ -300,7 +300,7 @@ fn open(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let api = format!("http://127.0.0.1:{}", config.api_port);
     let mut forwarded = vec!["open".to_owned(), "--api".to_owned(), api];
     forwarded.extend(args.iter().filter(|a| *a == "--no-browser").cloned());
-    let status = std::process::Command::new(mcp).args(&forwarded).status()?;
+    let status = crate::console::command(mcp).args(&forwarded).status()?;
     if !status.success() {
         return Err("AIDrive could not open the web app; see the message above.".into());
     }
@@ -372,7 +372,7 @@ fn helper(exe: &Path, args: &[&str]) -> io::Result<bool> {
     }
     #[cfg(not(windows))]
     {
-        Ok(Command::new(exe)
+        Ok(crate::console::command(exe)
             .args(args)
             .stdin(Stdio::null())
             .status()?
@@ -387,12 +387,12 @@ fn pid() -> Option<u32> {
 fn process_alive() -> bool {
     let Some(pid) = pid() else { return false };
     if cfg!(windows) {
-        Command::new("tasklist")
+        crate::console::command("tasklist")
             .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
             .output()
             .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")))
     } else {
-        Command::new("kill")
+        crate::console::command("kill")
             .args(["-0", &pid.to_string()])
             .stderr(Stdio::null())
             .status()
@@ -529,12 +529,14 @@ fn down() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(pid) = pid().filter(|_| process_alive()) {
         let pid = pid.to_string();
         if cfg!(windows) {
-            Command::new("taskkill")
+            crate::console::command("taskkill")
                 .args(["/PID", &pid, "/F"])
                 .stdout(Stdio::null())
                 .status()?;
         } else {
-            Command::new("kill").args(["-TERM", &pid]).status()?;
+            crate::console::command("kill")
+                .args(["-TERM", &pid])
+                .status()?;
         }
         let deadline = Instant::now() + Duration::from_secs(20);
         while process_alive() && Instant::now() < deadline {
@@ -547,7 +549,7 @@ fn down() -> Result<(), Box<dyn std::error::Error>> {
     if data.join("postmaster.pid").is_file()
         && let Some(pg_ctl) = pg_ctl()
     {
-        let _ = Command::new(pg_ctl)
+        let _ = crate::console::command(pg_ctl)
             .args(["stop", "-m", "fast", "-w", "-D"])
             .arg(&data)
             .stdout(Stdio::null())
@@ -576,7 +578,7 @@ fn uninstall() -> Result<(), Box<dyn std::error::Error>> {
     ];
     for (client, args) in unregister {
         if let Some(program) = on_path(client) {
-            let ok = Command::new(program)
+            let ok = crate::console::command(program)
                 .args(args)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())

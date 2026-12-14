@@ -36,7 +36,7 @@ function mount({ fetch: handleFetch = () => response(page([event(0)])), visibili
   const overview = { hidden };
   const document = {
     visibilityState: visibility,
-    getElementById(id) { assert.equal(id, "panel-overview"); return overview; },
+    getElementById(id) { assert.equal(id, "panel-assistants"); return overview; },
     addEventListener(name, callback) {
       if (!listeners.has(name)) listeners.set(name, new Set());
       listeners.get(name).add(callback);
@@ -211,7 +211,7 @@ test("automatic refresh refetches the loaded prefix plus 100 events and keeps re
   }
 });
 
-test("hidden overview and hidden browser tab suppress polling; visibility resumes fresh data", async (t) => {
+test("hidden Assistants page and hidden browser tab suppress polling; visibility resumes fresh data", async (t) => {
   let snapshot = page([event(0)]);
   const panel = mount({ fetch: () => response(snapshot) });
   t.after(() => panel.unmount());

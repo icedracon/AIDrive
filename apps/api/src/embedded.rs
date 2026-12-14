@@ -100,47 +100,6 @@ fn scram_hba(text: &str) -> (String, bool) {
     (lines.join("\n") + "\n", changed)
 }
 
-#[cfg(windows)]
-const VC_RUNTIME: [&str; 3] = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"];
-
-// Copies the runtime DLLs shipped next to this program into PostgreSQL's bin
-// folder when they are missing there; returns how many were copied.
-#[cfg(windows)]
-fn place_runtime(pg_bin: &std::path::Path) -> io::Result<usize> {
-    let Some(shipped) = env::current_exe()?.parent().map(PathBuf::from) else {
-        return Ok(0);
-    };
-    if !pg_bin.is_dir() {
-        return Ok(0);
-    }
-    let mut copied = 0;
-    for name in VC_RUNTIME {
-        let (from, to) = (shipped.join(name), pg_bin.join(name));
-        if from.is_file() && !to.is_file() {
-            fs::copy(&from, &to)?;
-            copied += 1;
-        }
-    }
-    Ok(copied)
-}
-
-#[cfg(windows)]
-fn runtime_hint(pg_bin: &std::path::Path) -> Option<String> {
-    let system = env::var_os("SystemRoot")
-        .map(PathBuf::from)?
-        .join("System32");
-    let missing: Vec<&str> = VC_RUNTIME
-        .into_iter()
-        .filter(|n| !pg_bin.join(n).is_file() && !system.join(n).is_file())
-        .collect();
-    (!missing.is_empty()).then(|| {
-        format!(
-            "PostgreSQL needs the Microsoft Visual C++ 2015-2022 runtime and {} was not found. Install AIDrive from the complete release folder (it ships these files), or install the Visual C++ Redistributable (x64) from Microsoft.",
-            missing.join(", ")
-        )
-    })
-}
-
 fn bundled_version() -> String {
     Settings::default()
         .version
@@ -192,28 +151,9 @@ pub async fn start() -> Result<Embedded, Box<dyn std::error::Error>> {
     let admin = admin.socket(root.join("socket"));
     let data_dir = root.join("data");
     #[cfg(windows)]
-    let pg_bin = settings.installation_dir.join("bin");
+    add_vc_runtime(&settings, &root).await?;
     let mut server = PostgreSQL::new(settings);
-    // The PostgreSQL build links the Visual C++ 2015-2022 runtime, which a
-    // clean Windows does not have (initdb then exits with 0xC0000135 and no
-    // output). The release ships those DLLs next to aidrive.exe; they go into
-    // PostgreSQL's bin folder, where they load before an older System32 copy.
-    #[cfg(windows)]
-    place_runtime(&pg_bin)?;
-    #[cfg(windows)]
-    let setup = match server.setup().await {
-        Err(_) if place_runtime(&pg_bin)? > 0 => server.setup().await,
-        other => other,
-    };
-    #[cfg(not(windows))]
-    let setup = server.setup().await;
-    setup.map_err(|e| {
-        #[cfg(windows)]
-        if let Some(hint) = runtime_hint(&pg_bin) {
-            return format!("embedded PostgreSQL setup failed ({e}). {hint}");
-        }
-        format!("embedded PostgreSQL setup failed ({e})")
-    })?;
+    server.setup().await?;
     let hba_changed = require_scram(&data_dir)?;
     // A previous API process that was killed leaves its server running.
     // Adopt it only if it is the server of our own data folder. On Windows
@@ -260,6 +200,47 @@ pub async fn start() -> Result<Embedded, Box<dyn std::error::Error>> {
             .password(&app_password)
             .database(DATABASE),
     })
+}
+
+// PostgreSQL's Windows programs need the Visual C++ runtime, which a clean
+// Windows lacks, so a release carries it in vc-runtime/ beside this program.
+// setup() runs initdb right after unpacking; with a data folder that already
+// looks initialised it only unpacks, and the DLLs go in before initdb.
+#[cfg(windows)]
+async fn add_vc_runtime(
+    settings: &Settings,
+    root: &std::path::Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let exe = env::current_exe()?;
+    let Some(source) = exe.parent().map(|d| d.join("vc-runtime")) else {
+        return Ok(());
+    };
+    if !source.is_dir() {
+        return Ok(());
+    }
+    let unpack_only = root.join("unpack-only");
+    fs::create_dir_all(&unpack_only)?;
+    fs::write(unpack_only.join("postgresql.conf"), "")?;
+    let mut server = PostgreSQL::new(Settings {
+        data_dir: unpack_only,
+        ..settings.clone()
+    });
+    server.setup().await?;
+    copy_missing(&source, &server.settings().installation_dir.join("bin"))?;
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn copy_missing(from: &std::path::Path, to: &std::path::Path) -> io::Result<()> {
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        // A running server keeps its DLLs open, so an existing one stays.
+        if !target.exists() {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
 }
 
 // Same roles and database as db/bootstrap.sql. The database uses PostgreSQL's
@@ -329,7 +310,7 @@ fn ours_listening(data_dir: &std::path::Path, port: u16) -> bool {
     if lines.nth(2).map(str::trim) != Some(&port.to_string()) || pid.is_empty() {
         return false;
     }
-    std::process::Command::new("netstat")
+    crate::console::command("netstat")
         .args(["-ano", "-p", "TCP"])
         .output()
         .ok()
@@ -363,7 +344,23 @@ impl Embedded {
 
 #[cfg(test)]
 mod tests {
-    use super::{listener_pid_matches, scram_hba};
+    use super::{copy_missing, listener_pid_matches, scram_hba, secret};
+    use std::{env, fs};
+
+    #[test]
+    fn runtime_files_are_added_without_replacing_present_ones() {
+        let root = env::temp_dir().join(format!("aidrive-vcrt-{}", secret()));
+        let (from, to) = (root.join("from"), root.join("to"));
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        fs::write(from.join("a.dll"), "new").unwrap();
+        fs::write(from.join("b.dll"), "new").unwrap();
+        fs::write(to.join("b.dll"), "old").unwrap();
+        copy_missing(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(to.join("a.dll")).unwrap(), "new");
+        assert_eq!(fs::read_to_string(to.join("b.dll")).unwrap(), "old");
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn only_the_recorded_postmaster_counts_as_ours() {

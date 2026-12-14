@@ -7,6 +7,10 @@
 # one-line installers. Building on a second platform into the same folder adds
 # that archive and recomputes SHA256SUMS for all of them.
 # Needs Rust 1.92+ and Node.js 20.9+ (to build the web app once; users need neither).
+# PDF text needs PDFium: set AIDRIVE_PDFIUM_DLL to the pdfium.dll (or
+# libpdfium.so/.dylib) of a bblanchon/pdfium-binaries build (see
+# THIRD-PARTY-NOTICES.md); its LICENSE and licenses/ folder must sit beside
+# its bin/ folder. Windows builds refuse to package without it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,35 +34,37 @@ else
     (cd apps/web && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund; } \
         && rm -rf out && AIDRIVE_WEB_EXPORT=1 NEXT_TELEMETRY_DISABLED=1 npx next build --webpack)
 fi
-cargo build --release --locked -p aidrive-api -p aidrive-mcp-server
+cargo build --release --locked -p aidrive-api -p aidrive-mcp-server -p aidrive-extract
 
 rm -rf "$stage" && mkdir -p "$stage"
 cp "${CARGO_TARGET_DIR:-target}/release/aidrive-api$ext" "$stage/aidrive$ext"
 cp "${CARGO_TARGET_DIR:-target}/release/aidrive-mcp-server$ext" "$stage/"
+cp "${CARGO_TARGET_DIR:-target}/release/aidrive-extract$ext" "$stage/"
+if [ -n "${AIDRIVE_PDFIUM_DLL:-}" ] && [ -f "$AIDRIVE_PDFIUM_DLL" ]; then
+    pdfium_root="$(dirname "$(dirname "$AIDRIVE_PDFIUM_DLL")")"
+    cp "$AIDRIVE_PDFIUM_DLL" "$stage/"
+    mkdir -p "$stage/licenses/pdfium"
+    cp "$pdfium_root/LICENSE" "$stage/licenses/pdfium/pdfium-binaries-LICENSE.txt"
+    cp "$pdfium_root"/licenses/* "$stage/licenses/pdfium/"
+    cp "$pdfium_root/VERSION" "$stage/licenses/pdfium/VERSION.txt"
+elif [ -n "$ext" ]; then
+    echo "AIDRIVE_PDFIUM_DLL must point to pdfium.dll for a Windows release (PDF text)" >&2
+    exit 1
+else
+    echo "No AIDRIVE_PDFIUM_DLL: this archive reads XLSX text only; PDFs report failed" >&2
+fi
 cp -r apps/web/out "$stage/web"
-# The bundled PostgreSQL links the Visual C++ 2015-2022 runtime, which a clean
-# Windows lacks; ship Microsoft's redistributable DLLs next to aidrive.exe
-# (app-local deployment). AIDRIVE_CRT_DIR overrides where they come from.
 if [ -n "$ext" ]; then
-    crt="${AIDRIVE_CRT_DIR:-}"
-    if [ -z "$crt" ]; then
-        vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
-        vs="$("$vswhere" -latest -products '*' -property installationPath 2>/dev/null | tr -d '\r')"
-        [ -n "$vs" ] && crt="$(ls -d "$(cygpath -u "$vs")"/VC/Redist/MSVC/*/x64/Microsoft.VC14*.CRT 2>/dev/null | sort -V | tail -1)"
-    fi
-    for dll in vcruntime140.dll vcruntime140_1.dll msvcp140.dll; do
-        [ -f "$crt/$dll" ] || { echo "Visual C++ redistributable $dll not found (set AIDRIVE_CRT_DIR)" >&2; exit 1; }
-        cp "$crt/$dll" "$stage/"
-    done
-    echo "Visual C++ runtime from $crt"
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w scripts/vc-runtime.ps1)" -Stage "$(cygpath -w "$stage")"
 fi
 cp README.md LICENSE-APACHE LICENSE-MIT "$stage/"
-[ -f THIRD-PARTY-NOTICES.md ] && cp THIRD-PARTY-NOTICES.md "$stage/"
+cp THIRD-PARTY-NOTICES.md "$stage/"
+"$(command -v python3 || command -v python)" -I -B scripts/third-party-licenses.py "$stage/THIRD-PARTY-LICENSES.txt" --target "$(rustc -vV | sed -n 's/^host: //p')"
 
 rm -f "$dist/$name.zip" "$dist/$name.tar.gz"
 if [ -n "$ext" ]; then
     archive="$name.zip"
-    powershell.exe -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$stage")\\*' -DestinationPath '$(cygpath -w "$dist/$archive")'"
+    powershell.exe -NoProfile -NonInteractive -Command "Compress-Archive -Path '$(cygpath -w "$stage")\\*' -DestinationPath '$(cygpath -w "$dist/$archive")'"
 else
     archive="$name.tar.gz"
     tar -C "$stage" -czf "$dist/$archive" .
@@ -66,7 +72,7 @@ fi
 rm -rf "$stage"
 cp scripts/install.ps1 scripts/install.sh "$dist/"
 sed 's/\r*$/\r/' scripts/install.cmd > "$dist/install.cmd"
-sed 's/\r*$/\r/' docs/pilot/READ-ME-FIRST.txt > "$dist/READ-ME-FIRST.txt"
+sed 's/\r*$/\r/' docs/READ-ME-FIRST.txt > "$dist/READ-ME-FIRST.txt"
 cp LICENSE-APACHE LICENSE-MIT THIRD-PARTY-NOTICES.md "$dist/"
 (cd "$dist" && sha256sum aidrive-*.zip aidrive-*.tar.gz 2>/dev/null > SHA256SUMS || true)
 echo "Release folder: $dist"

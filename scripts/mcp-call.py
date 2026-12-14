@@ -23,8 +23,10 @@ def main() -> int:
     profile, tool = args[0], args[1]
     arguments = json.loads(args[2]) if len(args) > 2 else {}
     exe = os.environ.get("AIDRIVE_MCP", "aidrive-mcp-server")
+    # No console window when started from a program without one (Windows).
     p = subprocess.Popen([exe, "serve", "--profile", profile], stdin=subprocess.PIPE,
-                         stdout=subprocess.PIPE, text=True)
+                         stdout=subprocess.PIPE, text=True,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
     def send(msg):
         p.stdin.write(json.dumps(msg) + "\n")

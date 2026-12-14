@@ -33,7 +33,7 @@ struct Target {
     workspace: String,
 }
 
-fn now() -> u64 {
+pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -260,10 +260,28 @@ fn lock_owner(path: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
+// AIDRIVE_INBOX_WAITER=off turns the inbox waiter off, for setups where
+// another process handles inbox waits. Only "off" (any case) does; unset or
+// any other value leaves the waiter on.
+fn waiter_disabled(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim().eq_ignore_ascii_case("off"))
+}
+
+fn waiter_off() -> bool {
+    let off = waiter_disabled(std::env::var("AIDRIVE_INBOX_WAITER").ok().as_deref());
+    if off {
+        eprintln!("aidrive: inbox waiter disabled by AIDRIVE_INBOX_WAITER");
+    }
+    off
+}
+
 // One waiter per chat: a new waiter takes the lock over, and an older one
 // stops when the lock is no longer its own (or was removed because the
 // owner typed a prompt or the session ended).
 async fn wait(http: &reqwest::Client, t: &Target, chat: &str) -> i32 {
+    if waiter_off() {
+        return 0;
+    }
     let lock = wait_lock(chat);
     let token = random_token();
     let _ = fs::create_dir_all(lock.parent().unwrap());
@@ -294,6 +312,34 @@ async fn wait(http: &reqwest::Client, t: &Target, chat: &str) -> i32 {
     0
 }
 
+/// The added-context hook output: the disk warning first, then delivered
+/// messages. Claude Code also shows `systemMessage` to the person.
+fn hook_output(
+    client: &str,
+    event: &str,
+    disk: Option<(String, String)>,
+    messages: Option<String>,
+) -> Option<serde_json::Value> {
+    let (disk_context, short) = disk.unzip();
+    let context: Vec<String> = disk_context.into_iter().chain(messages).collect();
+    if context.is_empty() {
+        return None;
+    }
+    let mut out = serde_json::json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": context.join("\n\n")}});
+    if client == "claude"
+        && let Some(short) = short
+    {
+        out["systemMessage"] = short.into();
+    }
+    Some(out)
+}
+
+fn emit(client: &str, event: &str, disk: Option<(String, String)>, messages: Option<String>) {
+    if let Some(out) = hook_output(client, event, disk, messages) {
+        println!("{out}");
+    }
+}
+
 /// Runs one hook; returns the process exit code. Never fails the session:
 /// anything unexpected exits 0 quietly.
 pub async fn run(args: &[String], input: &str) -> i32 {
@@ -309,7 +355,16 @@ pub async fn run(args: &[String], input: &str) -> i32 {
         return 0;
     };
     let event = hook["hook_event_name"].as_str().unwrap_or("");
+    if waiting && event == "Stop" && waiter_off() {
+        return 0;
+    }
+    let disk = if matches!(event, "SessionStart" | "UserPromptSubmit") {
+        crate::disk::hook_warning(session, Path::new(cwd), now())
+    } else {
+        None
+    };
     let Some(t) = target(&client, Path::new(cwd)) else {
+        emit(&client, event, disk, None);
         return 0;
     };
     let quick = Duration::from_millis(if waiting { 5000 } else { 1500 });
@@ -318,6 +373,7 @@ pub async fn run(args: &[String], input: &str) -> i32 {
         .build()
         .unwrap_or_default();
     let Some(chat) = register(&http, &t, &client, session, cwd).await else {
+        emit(&client, event, disk, None);
         return 0;
     };
     match event {
@@ -347,12 +403,12 @@ pub async fn run(args: &[String], input: &str) -> i32 {
                 let _ = fs::remove_file(wait_lock(&chat));
             }
             let messages = claim(&http, &t, &chat, false).await;
-            if !messages.is_empty() {
-                println!(
-                    "{}",
-                    serde_json::json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": frame(&messages)}})
-                );
-            }
+            emit(
+                &client,
+                event,
+                disk,
+                (!messages.is_empty()).then(|| frame(&messages)),
+            );
             0
         }
         _ => 0,
@@ -451,16 +507,54 @@ mod tests {
     }
 
     #[test]
+    fn hook_output_puts_the_disk_warning_first_and_shows_claude_users() {
+        let disk = || Some(("DISK CONTEXT".to_owned(), "DISK LINE".to_owned()));
+        assert_eq!(hook_output("claude", "UserPromptSubmit", None, None), None);
+        let out = hook_output("claude", "UserPromptSubmit", disk(), Some("MSG".into())).unwrap();
+        assert_eq!(
+            out["hookSpecificOutput"]["additionalContext"],
+            "DISK CONTEXT\n\nMSG"
+        );
+        assert_eq!(
+            out["hookSpecificOutput"]["hookEventName"],
+            "UserPromptSubmit"
+        );
+        assert_eq!(out["systemMessage"], "DISK LINE");
+        let codex = hook_output("codex", "SessionStart", disk(), None).unwrap();
+        assert!(codex.get("systemMessage").is_none(), "{codex}");
+        assert_eq!(
+            codex["hookSpecificOutput"]["additionalContext"],
+            "DISK CONTEXT"
+        );
+        let plain = hook_output("claude", "PostToolUse", None, Some("MSG".into())).unwrap();
+        assert!(plain.get("systemMessage").is_none(), "{plain}");
+        assert_eq!(plain["hookSpecificOutput"]["additionalContext"], "MSG");
+    }
+
+    #[test]
     fn clients_come_from_profile_names() {
         assert_eq!(
             (
                 client_of("claude"),
-                client_of("codex-aidrive-launch"),
+                client_of("codex-sample-project"),
                 client_of("opencode")
             ),
             ("claude", "codex", "opencode")
         );
         assert_eq!(client_of("my-profile"), "other");
+    }
+
+    #[test]
+    fn only_off_turns_the_inbox_waiter_off() {
+        assert!(!waiter_disabled(None), "unset");
+        assert!(waiter_disabled(Some("off")));
+        assert!(
+            waiter_disabled(Some(" OFF ")),
+            "case and spaces do not matter"
+        );
+        for other in ["", "on", "0", "1", "false", "no", "offline", "of f"] {
+            assert!(!waiter_disabled(Some(other)), "{other:?} leaves it on");
+        }
     }
 
     #[test]

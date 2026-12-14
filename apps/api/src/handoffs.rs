@@ -1,13 +1,14 @@
 use crate::{
     AppState,
-    auth::{ApiError, unavailable},
+    auth::{ApiError, pool, unavailable},
     files::{Principal, access, db_error, ids},
-    workspaces::is_uuid,
+    local,
+    workspaces::{is_uuid, scoped},
 };
 use axum::{
     Json, Router,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
@@ -370,20 +371,157 @@ async fn decide(
         .bind(&body.note)
         .execute(&mut *tx)
         .await
-        .map_err(
-            |error| match error.as_database_error().and_then(|e| e.code()).as_deref() {
-                Some("AD412") => ApiError(StatusCode::CONFLICT, "stale_sources"),
-                Some("AD409") => ApiError(StatusCode::CONFLICT, "already_decided"),
-                Some("42501") => ApiError(StatusCode::FORBIDDEN, "owner_required"),
-                _ => db_error(error),
-            },
-        )?;
+        .map_err(decision_error)?;
     let result = load(&mut tx, &workspace, BY_ID, Some(&handoff))
         .await?
         .pop()
         .ok_or(ApiError(StatusCode::NOT_FOUND, "not_found"))?;
     tx.commit().await.map_err(db_error)?;
     Ok(Json(result))
+}
+
+fn decision_error(error: sqlx::Error) -> ApiError {
+    match error.as_database_error().and_then(|e| e.code()).as_deref() {
+        Some("AD412") => ApiError(StatusCode::CONFLICT, "stale_sources"),
+        Some("AD409") => ApiError(StatusCode::CONFLICT, "already_decided"),
+        Some("42501") => ApiError(StatusCode::FORBIDDEN, "owner_required"),
+        _ => db_error(error),
+    }
+}
+
+// The desktop app's view (owner device token, this computer only): handoffs
+// waiting for the owner in every space they own, so a Windows notification can
+// offer Approve without opening the console. Approval runs the same
+// app.decide_handoff as the desk, so a changed source is refused there too.
+#[derive(Serialize)]
+struct WaitingSource {
+    name: String,
+    revision: Option<i64>,
+    stale: bool,
+}
+
+#[derive(Serialize)]
+struct Waiting {
+    id: String,
+    workspace_id: String,
+    workspace_name: String,
+    agent_name: Option<String>,
+    summary: String,
+    next_step: String,
+    created_at: String,
+    stale: bool,
+    sources: Vec<WaitingSource>,
+}
+
+const WAITING: &str =
+    "AND status = 'proposed' AND $2::uuid IS NULL ORDER BY created_at, id LIMIT 20";
+
+async fn device_list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let user = local::local_owner(&state, &headers).await?;
+    let db = pool(&state)?;
+    let mut tx = scoped(db, &user, None).await?;
+    let spaces: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT id::text, name, role FROM app.my_workspaces()")
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+    tx.commit().await.map_err(unavailable)?;
+    let mut waiting = Vec::new();
+    for (workspace, workspace_name, _) in spaces.into_iter().filter(|s| s.2 == "owner") {
+        let mut tx = scoped(db, &user, Some(&workspace)).await?;
+        let handoffs = load(&mut tx, &workspace, WAITING, None).await?;
+        if handoffs.is_empty() {
+            tx.commit().await.map_err(db_error)?;
+            continue;
+        }
+        let agents: Vec<String> = handoffs.iter().filter_map(|h| h.agent_id.clone()).collect();
+        let names: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id::text, name FROM app.list_agent_grants($1::uuid) WHERE id = ANY($2::uuid[])",
+        )
+        .bind(&workspace)
+        .bind(&agents)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        let pinned: Vec<String> = handoffs
+            .iter()
+            .flat_map(|h| h.sources.iter().map(|s| s.version_id.clone()))
+            .collect();
+        let revisions: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT id::text, revision FROM file_versions WHERE workspace_id = $1::uuid AND id = ANY($2::uuid[])",
+        )
+        .bind(&workspace)
+        .bind(&pinned)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)?;
+        for h in handoffs {
+            waiting.push(Waiting {
+                agent_name: h
+                    .agent_id
+                    .as_ref()
+                    .and_then(|a| names.iter().find(|(id, _)| id == a).map(|(_, n)| n.clone())),
+                sources: h
+                    .sources
+                    .iter()
+                    .map(|s| WaitingSource {
+                        name: s.name.clone(),
+                        revision: revisions
+                            .iter()
+                            .find(|(id, _)| *id == s.version_id)
+                            .map(|(_, r)| *r),
+                        stale: s.stale,
+                    })
+                    .collect(),
+                id: h.id,
+                workspace_id: workspace.clone(),
+                workspace_name: workspace_name.clone(),
+                summary: h.summary,
+                next_step: h.next_step,
+                created_at: h.created_at,
+                stale: h.stale,
+            });
+        }
+    }
+    Ok(Json(serde_json::json!({ "handoffs": waiting })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeviceDecision {
+    workspace_id: String,
+    decision: String,
+}
+
+async fn device_decide(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(handoff): Path<String>,
+    Json(body): Json<DeviceDecision>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let user = local::local_owner(&state, &headers).await?;
+    ids(&[&body.workspace_id, &handoff])?;
+    if !matches!(body.decision.as_str(), "approved" | "rejected") {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_decision",
+        ));
+    }
+    let mut tx = scoped(pool(&state)?, &user, Some(&body.workspace_id)).await?;
+    sqlx::query("SELECT app.decide_handoff($1::uuid, $2::uuid, $3, $4)")
+        .bind(&body.workspace_id)
+        .bind(&handoff)
+        .bind(&body.decision)
+        .bind(Some("Decided from a Windows notification"))
+        .execute(&mut *tx)
+        .await
+        .map_err(decision_error)?;
+    tx.commit().await.map_err(db_error)?;
+    Ok(Json(serde_json::json!({ "status": body.decision })))
 }
 
 #[derive(Deserialize)]
@@ -489,4 +627,9 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/agent/workspaces/{id}/handoffs/{handoff}/keep", post(keep))
         .route("/agent/workspaces/{id}/handoffs/{handoff}/undo", post(undo))
+        .route("/agent/local/handoffs", get(device_list))
+        .route(
+            "/agent/local/handoffs/{handoff}/decision",
+            post(device_decide),
+        )
 }

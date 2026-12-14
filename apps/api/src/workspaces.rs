@@ -68,7 +68,7 @@ struct WorkspaceBody {
 #[derive(Deserialize)]
 struct NewWorkspace {
     name: String,
-    // "exceptions" (default for new spaces) or "strict".
+    // "strict" (default for new spaces) or "exceptions".
     review: Option<String>,
 }
 

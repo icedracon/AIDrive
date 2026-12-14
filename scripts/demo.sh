@@ -22,7 +22,7 @@ until curl -fs "127.0.0.1:$port/readyz" >/dev/null 2>&1; do sleep 1; done
 
 mkdir -p "$demo/shop" && cd "$demo/shop"
 say '$ aidrive-mcp-server connect --client claude   # and codex'
-"$AIDRIVE_MCP" connect --client claude --no-register | sed -n 1p
+"$AIDRIVE_MCP" connect --client claude --review exceptions --no-register | sed -n 1p
 "$AIDRIVE_MCP" connect --client codex --no-register | sed -n 1p
 
 say 'Claude writes plan.md and records a decision citing that exact version'

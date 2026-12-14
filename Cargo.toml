@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/api", "apps/mcp-server", "apps/db-tool"]
+members = ["apps/api", "apps/mcp-server", "apps/db-tool", "apps/extract"]
 resolver = "3"
 
 [workspace.package]
@@ -8,7 +8,7 @@ rust-version = "1.92"
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/icedracon/AIDrive"
 homepage = "https://github.com/icedracon/AIDrive"
-authors = ["icedracon"]
+authors = ["icedracon <266817151+icedracon@users.noreply.github.com>"]
 
 [workspace.dependencies]
 axum = "0.8.9"

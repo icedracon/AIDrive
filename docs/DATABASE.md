@@ -62,19 +62,31 @@ The checker creates a new cluster under a private `/tmp/aidrive-pg.*` directory,
 - Applied checksum mismatch; transactional rollback of a failing migration; two concurrent runners applying one migration once.
 - Refusal of a caller-supplied external test database.
 
-The original isolation tests exercise policy behavior, not end-to-end user authentication. Per-edit actor/version history remains G1 work; preserving `created_by` alone is not an activity system.
+The original isolation tests exercise policy behavior, not end-to-end user authentication. Migrations 0006, 0007 and 0041 record file versions and attributed writes.
 
 ## Agent grants (migration 0005)
 
 `agent_grants` is private to `aidrive_owner`, with RLS enabled and no direct runtime table privileges. Metadata includes a client-generated request UUID, workspace, issuing user, display name, fixed `workspace:read` scope, SHA-256 credential digest, creation/expiry timestamps and a revocation tombstone. Runtime access is limited to `app.issue_agent_grant`, `app.list_agent_grants`, `app.revoke_agent_grant` and `app.read_agent_workspace`. The internal owner-lock helper is not executable by the runtime role or PUBLIC.
 
-Management checks the authenticated user's transaction-local workspace and current owner membership. Agent reads take only a token digest plus target workspace and do not impersonate a human. The membership trigger permanently revokes grants when their issuing owner is demoted, removed or moved. `FOR SHARE` locks serialize read authorization against revocation and membership changes; expiry is checked again after acquiring the grant lock. Existing grants cannot be expanded into file or memory access.
+Management checks the authenticated user's transaction-local workspace and current owner membership. Agent reads take only a token digest plus target workspace and do not impersonate a human. The membership trigger permanently revokes grants when their issuer is demoted, removed or moved. `FOR SHARE` locks serialize read authorization against revocation and membership changes; expiry is checked again after acquiring the grant lock. Existing grants cannot be expanded into file or memory access.
 
 `scripts/api-check.sh` exercises the real router and restricted database role, with a separate private fixture administrator only for aging expiry, changing memberships and holding concurrency locks. It verifies cross-workspace denial, viewer/editor denial, cookie/bearer separation, duplicate request handling, hash-only storage, direct-table denial, revocation retries, expiry, demotion/re-promotion, removal/rejoining, a read waiting behind revocation, expiry during a lock wait and connection-pool context cleanup. These fixtures never target the development database.
 
+## Members, accounts and member keys (migration 0036)
+
+Three hooks for people who share an installation. There is no members page, invitation or email; the routes are in `contracts/openapi.yaml`.
+
+- `app.add_member`, `app.set_member_role` and `app.remove_member` need the owner of the selected space, never an assistant. They lock the space first, so two owners changing members at once run one after the other and the second is checked again. The existing trigger keeps the last owner. Adding needs an existing account, so an owner can learn whether an email has one.
+- `app.create_account` needs the installation's owner, its first account. Owning a space is not enough, because every account can create one. Public sign-up (`AIDRIVE_ALLOW_SIGNUP`) stays off by default. Once there is a second account, local trust no longer claims new devices (`not_single_person_install`); devices claimed earlier keep working, and new assistants connect by pairing.
+- `app.decide_pairing` accepts any member and issues a key in that member's name, up to their role: viewer `files:read`, editor `files:write`, owner any. `app.issue_agent_grant` stays owner-only.
+
+A key is checked against its issuer's current role on every use. Removal, or a lower role, revokes every key that person issued in that space for good. An editor's key follows the space's review mode like the editor does: in a space that reviews by exception its proposals can be accepted automatically.
+
+`tests::members_flow_against_live_database` covers each refusal. It needs an empty database, because it checks the first-account rule.
+
 ## Text versions and agent attribution (migrations 0006–0007)
 
-`files.current_version_id` points to an immutable `file_versions` row containing the UTF-8 bytes, hash, revision, parent, optional restored source and actor. `file_actions` records each successful create/update/restore and the request fingerprint in the same transaction. Composite foreign keys keep versions and restore sources within the same file/workspace. Runtime SELECT uses RLS; direct mutation of versions/actions and direct head changes are denied. Only the narrow conditional-write function appends versions and moves the head. Migration 0007 adds agent attribution and validates the grant before establishing the scoped transaction.
+`files.current_version_id` points to an immutable `file_versions` row containing the UTF-8 text (or, since migration 0040, a `blob_sha256` reference into the per-workspace content-addressed `file_blobs` table for binary files; runtime role SELECT only, viewer RLS, written only by `app.write_file`), hash, revision, parent, optional restored source and actor. `file_actions` records each successful create/update/restore and the request fingerprint in the same transaction. Composite foreign keys keep versions and restore sources within the same file/workspace. Runtime SELECT uses RLS; direct mutation of versions/actions and direct head changes are denied. Only the narrow conditional-write function appends versions and moves the head. Migration 0007 adds agent attribution and validates the grant before establishing the scoped transaction. Migration 0041 adds `app.version_authors(workspace, versions[])`, a viewer-gated security-definer read that names each version's author (the person's email and the assistant key's name, as the activity timeline does) without opening `users` or `agent_grants` to the runtime role.
 
 The private API suite tests exact Armenian/CRLF bytes, safe downloads, membership and workspace isolation, validation, request replay/conflict, two overlapping writers, restore-as-new-version, direct tamper denial and injected failure at action insertion after bytes/head changes. Failure leaves all three unchanged; retry succeeds once. The suite also restarts its private PostgreSQL instance and uses a fresh API test process to verify the session, content, hash, head and attribution. No development database is used by this suite. Legacy preservation compares every pre-existing column and separately asserts the added head column is NULL; legacy metadata is not a byte migration.
 

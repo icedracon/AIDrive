@@ -11,7 +11,7 @@
 use crate::{
     AppState,
     agents::LOCAL_SCOPES,
-    auth::{ApiError, new_token, pool, session_cookie, token_hash, unavailable},
+    auth::{ApiError, CurrentUser, new_token, pool, session_cookie, token_hash, unavailable},
     workspaces::{normalize_name, scoped},
 };
 use axum::{
@@ -26,7 +26,8 @@ use std::{
     fs, io,
     net::SocketAddr,
     path::{Path as FsPath, PathBuf},
-    sync::OnceLock,
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
 };
 
 pub const DEVICE_PREFIX: &str = "aidrive_device_";
@@ -183,6 +184,13 @@ fn map_error(error: sqlx::Error) -> ApiError {
     }
 }
 
+/// The owner of this computer, for a call from this computer with an owner
+/// device token (the desktop app deciding role requests).
+pub async fn local_owner(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
+    require_local_caller(headers)?;
+    owner_of(state, headers).await
+}
+
 async fn owner_of(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
     let token = device_token(headers)?;
     sqlx::query_scalar::<_, Option<String>>("SELECT app.resolve_owner_device($1)::text")
@@ -241,6 +249,10 @@ struct Connect {
     token_sha256: String,
     workspace_name: String,
     scope: Option<String>,
+    // The review mode of a space this call creates (the desktop's Personal
+    // space is strict); an existing space keeps its own.
+    #[serde(default)]
+    review: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -269,6 +281,10 @@ async fn connect(
         || name.chars().count() > 80
         || name.chars().any(char::is_control)
         || !LOCAL_SCOPES.contains(&scope)
+        || body
+            .review
+            .as_deref()
+            .is_some_and(|m| !crate::review::MODES.contains(&m))
     {
         return Err(invalid());
     }
@@ -295,7 +311,11 @@ async fn connect(
         .await
         .map_err(map_error)?;
     if created_workspace {
-        crate::review::set_mode(&mut tx, &workspace_id, crate::review::NEW_SPACE_MODE).await?;
+        let mode = body
+            .review
+            .as_deref()
+            .unwrap_or(crate::review::NEW_SPACE_MODE);
+        crate::review::set_mode(&mut tx, &workspace_id, mode).await?;
     }
     let agent_id: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
         .fetch_one(&mut *tx)
@@ -397,9 +417,273 @@ async fn mode() -> Json<Mode> {
     })
 }
 
+// Signing in from a browser that was opened without the one-time link.
+// The page asks for a request and shows its code; the owner approves it from
+// a window that is already signed in, and only then does the page that
+// started the request receive the one-time link. The page proves it started
+// the request with a secret that only its own answer carried.
+const SIGNIN_LIFETIME: Duration = Duration::from_secs(120);
+const SIGNIN_MAX_PENDING: usize = 3;
+
+struct Signin {
+    id: String,
+    code: String,
+    secret_hash: Vec<u8>,
+    started: Instant,
+    approved: Option<String>,
+    denied: bool,
+    deciding: bool,
+}
+
+static SIGNINS: Mutex<Vec<Signin>> = Mutex::new(Vec::new());
+
+fn signins() -> std::sync::MutexGuard<'static, Vec<Signin>> {
+    let mut list = SIGNINS.lock().unwrap_or_else(|e| e.into_inner());
+    list.retain(|s| s.started.elapsed() < SIGNIN_LIFETIME);
+    list
+}
+
+fn from_this_computer(headers: &HeaderMap) -> bool {
+    let host_ok = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(loopback_host);
+    let forwarded_ok = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .is_none_or(|v| {
+            v.split(',')
+                .all(|a| matches!(a.trim(), "127.0.0.1" | "::1"))
+        });
+    // Behind the development proxy the original host arrives here; a page
+    // reached through a rebound name must not pass as this computer.
+    let forwarded_host_ok = headers
+        .get("x-forwarded-host")
+        .and_then(|v| v.to_str().ok())
+        .is_none_or(loopback_host);
+    host_ok && forwarded_ok && forwarded_host_ok
+}
+
+fn remaining(started: Instant) -> u64 {
+    SIGNIN_LIFETIME.saturating_sub(started.elapsed()).as_secs()
+}
+
+#[derive(Serialize)]
+struct SigninStarted {
+    id: String,
+    code: String,
+    secret: String,
+    expires_in: u64,
+}
+
+async fn signin_start(headers: HeaderMap) -> Result<Json<SigninStarted>, ApiError> {
+    if !local_trust_enabled() {
+        return Err(not_found());
+    }
+    if !from_this_computer(&headers) {
+        return Err(ApiError(StatusCode::FORBIDDEN, "local_only"));
+    }
+    let (secret, secret_hash) = new_token();
+    let (entropy, _) = new_token();
+    let number = u32::from_str_radix(&entropy[..8], 16).unwrap_or(0) % 1_000_000;
+    let mut list = signins();
+    if list.len() >= SIGNIN_MAX_PENDING {
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "too_many_requests"));
+    }
+    let code = (0..1_000_000u32)
+        .map(|i| format!("{:06}", (number + i) % 1_000_000))
+        .find(|c| list.iter().all(|s| s.code != *c))
+        .unwrap_or_else(|| format!("{number:06}"));
+    let id = entropy[8..24].to_owned();
+    list.push(Signin {
+        id: id.clone(),
+        code: code.clone(),
+        secret_hash,
+        started: Instant::now(),
+        approved: None,
+        denied: false,
+        deciding: false,
+    });
+    Ok(Json(SigninStarted {
+        id,
+        code,
+        secret,
+        expires_in: SIGNIN_LIFETIME.as_secs(),
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SigninSecret {
+    secret: String,
+}
+
+#[derive(Serialize)]
+struct SigninStatus {
+    state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expires_in: Option<u64>,
+}
+
+async fn signin_status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<SigninSecret>,
+) -> Result<Json<SigninStatus>, ApiError> {
+    if !local_trust_enabled() {
+        return Err(not_found());
+    }
+    if !from_this_computer(&headers) {
+        return Err(ApiError(StatusCode::FORBIDDEN, "local_only"));
+    }
+    let presented = token_hash(&body.secret);
+    let mut list = signins();
+    let Some(at) = list.iter().position(|s| s.id == id) else {
+        return Ok(Json(SigninStatus {
+            state: "expired",
+            url: None,
+            expires_in: None,
+        }));
+    };
+    if list[at].secret_hash != presented {
+        return Err(not_found());
+    }
+    let done = |state: &'static str, url: Option<String>| {
+        Json(SigninStatus {
+            state,
+            url,
+            expires_in: None,
+        })
+    };
+    if list[at].denied {
+        list.remove(at);
+        return Ok(done("denied", None));
+    }
+    if let Some(code) = list[at].approved.clone() {
+        list.remove(at);
+        return Ok(done(
+            "approved",
+            Some(format!("{}/api/local/login/{code}", state.web_origin)),
+        ));
+    }
+    Ok(Json(SigninStatus {
+        state: "pending",
+        url: None,
+        expires_in: Some(remaining(list[at].started)),
+    }))
+}
+
+#[derive(Serialize)]
+struct SigninWaiting {
+    id: String,
+    expires_in: u64,
+}
+
+#[derive(Serialize)]
+struct SigninWaitingList {
+    requests: Vec<SigninWaiting>,
+}
+
+async fn signin_pending(_owner: CurrentUser) -> Result<Json<SigninWaitingList>, ApiError> {
+    if !local_trust_enabled() {
+        return Err(not_found());
+    }
+    let requests = signins()
+        .iter()
+        .filter(|s| s.approved.is_none() && !s.denied)
+        .map(|s| SigninWaiting {
+            id: s.id.clone(),
+            expires_in: remaining(s.started),
+        })
+        .collect();
+    Ok(Json(SigninWaitingList { requests }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SigninDecision {
+    approve: bool,
+    // Approving means typing the code the asking page shows, so a blind click
+    // cannot let in a request the owner never saw.
+    #[serde(default)]
+    code: Option<String>,
+}
+
+async fn signin_decision(
+    State(state): State<AppState>,
+    owner: CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<SigninDecision>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if !local_trust_enabled() {
+        return Err(not_found());
+    }
+    let typed: String = body
+        .code
+        .as_deref()
+        .unwrap_or("")
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    {
+        let mut list = signins();
+        let Some(entry) = list
+            .iter_mut()
+            .find(|s| s.id == id && s.approved.is_none() && !s.denied && !s.deciding)
+        else {
+            return Err(not_found());
+        };
+        if body.approve && entry.code != typed {
+            return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "code_mismatch"));
+        }
+        entry.deciding = true;
+    }
+    let release = |approved: Option<String>| {
+        if let Some(entry) = signins().iter_mut().find(|s| s.id == id) {
+            entry.deciding = false;
+            match approved {
+                Some(code) => entry.approved = Some(code),
+                None => entry.denied = true,
+            }
+        }
+    };
+    if !body.approve {
+        release(None);
+        return Ok(Json(serde_json::json!({"ok": true})));
+    }
+    let undo = |error: ApiError| {
+        if let Some(entry) = signins().iter_mut().find(|s| s.id == id) {
+            entry.deciding = false;
+        }
+        error
+    };
+    let (code, code_hash) = new_token();
+    let mut tx = scoped(pool(&state)?, &owner.id, None)
+        .await
+        .map_err(undo)?;
+    let issued: bool = sqlx::query_scalar("SELECT app.issue_local_login_self($1)")
+        .bind(code_hash)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| undo(map_error(e)))?;
+    tx.commit().await.map_err(|e| undo(unavailable(e)))?;
+    if !issued {
+        return Err(undo(ApiError(StatusCode::FORBIDDEN, "owner_only")));
+    }
+    release(Some(code));
+    Ok(Json(serde_json::json!({"ok": true})))
+}
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/local/mode", get(mode))
+        .route("/local/signin", post(signin_start))
+        .route("/local/signin/pending", get(signin_pending))
+        .route("/local/signin/{id}/status", post(signin_status))
+        .route("/local/signin/{id}/decision", post(signin_decision))
         .route("/agent/local/claim", post(claim))
         .route("/agent/local/connect", post(connect))
         .route("/agent/local/login", post(login_link))
@@ -495,5 +779,48 @@ mod tests {
             HeaderValue::from_str(&agent).unwrap(),
         );
         assert!(device_token(&headers).is_err());
+    }
+}
+
+#[cfg(test)]
+mod signin_tests {
+    use super::*;
+
+    fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.insert(*name, HeaderValue::from_static(value));
+        }
+        map
+    }
+
+    #[test]
+    fn a_sign_in_request_must_come_from_this_computer() {
+        assert!(from_this_computer(&headers(&[("host", "localhost:8180")])));
+        assert!(from_this_computer(&headers(&[
+            ("host", "127.0.0.1:7480"),
+            ("x-forwarded-for", "127.0.0.1")
+        ])));
+        assert!(!from_this_computer(&headers(&[(
+            "host",
+            "rebound.evil.test:7480"
+        )])));
+        assert!(from_this_computer(&headers(&[
+            ("host", "127.0.0.1:8080"),
+            ("x-forwarded-host", "localhost:3000")
+        ])));
+        assert!(!from_this_computer(&headers(&[
+            ("host", "127.0.0.1:8080"),
+            ("x-forwarded-host", "rebound.evil.test:3000")
+        ])));
+        assert!(!from_this_computer(&headers(&[
+            ("host", "localhost:7480"),
+            ("x-forwarded-for", "192.0.2.7")
+        ])));
+        assert!(!from_this_computer(&headers(&[
+            ("host", "localhost:7480"),
+            ("x-forwarded-for", "127.0.0.1, 192.0.2.7")
+        ])));
+        assert!(!from_this_computer(&HeaderMap::new()));
     }
 }

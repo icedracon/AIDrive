@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: AIDrive API
-  version: 0.0.1
-  description: Local development sessions, workspaces, revocable agent access, versioned UTF-8 text files, handoffs, activity, desktop pairing, captured assistant sessions and owner-reviewed project knowledge. Provider workflows remain planned.
+  version: 0.0.2
+  description: Local development sessions, workspaces, revocable agent access, versioned text and binary files, handoffs, activity, desktop pairing, captured assistant sessions and owner-reviewed project knowledge. Provider workflows remain planned.
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -101,6 +101,70 @@ paths:
         "200": { description: Workspace with the caller's role, content: { application/json: { schema: { $ref: "#/components/schemas/WorkspaceBody" } } } }
         "401": { description: unauthenticated, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: not_found — same response for unknown and foreign workspaces, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /accounts:
+    post:
+      operationId: createAccount
+      summary: Create an account for one email (installation owner only); works while sign-up is off
+      description: The installation owner is its first account. Owning a space is not enough. No session is started and the caller stays signed in as themselves. The caller passes the new person's password; there is no password change route yet.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Credentials" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Session" } } } }
+        "401": { description: unauthenticated, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: owner_required or cross_origin_request, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: email_taken, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "invalid_email, password_too_short, password_too_long or password_blocklisted", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /workspaces/{id}/members:
+    post:
+      operationId: addMember
+      summary: Add an existing account to the space with a role (owner only)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, role]
+              properties:
+                email: { type: string }
+                role: { $ref: "#/components/schemas/MemberRole" }
+      responses:
+        "201": { description: Added, content: { application/json: { schema: { $ref: "#/components/schemas/MemberBody" } } } }
+        "403": { description: owner_required (a member who is not an owner) or cross_origin_request, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: not_found (the caller is not in this space) or account_not_found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: already_member, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: invalid_role, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /workspaces/{id}/members/{user}:
+    patch:
+      operationId: changeMemberRole
+      summary: Change a member's role (owner only); a lower role revokes every key that person issued in the space
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: user, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: { $ref: "#/components/schemas/MemberRole" }
+      responses:
+        "200": { description: Changed, content: { application/json: { schema: { $ref: "#/components/schemas/MemberBody" } } } }
+        "403": { description: owner_required or cross_origin_request, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: not_found (the caller or the target is not in this space), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: last_owner, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: invalid_role, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      operationId: removeMember
+      summary: Remove a member (owner only) and revoke every key that person issued in the space
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: user, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Removed }
+        "403": { description: owner_required or cross_origin_request, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: not_found (the caller or the target is not in this space), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: last_owner, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /workspaces/{id}/agents:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -291,7 +355,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '413':
-          description: Content above 256 KiB, or request body above the framework 2 MiB JSON limit
+          description: Content above 4 MiB, or request body above the 16 MiB request limit
         '422':
           description: Invalid filename, UUID, text, or unsupported fields
       requestBody:
@@ -398,7 +462,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '413':
-          description: Content above 256 KiB, or request body above the framework 2 MiB JSON limit
+          description: Content above 4 MiB, or request body above the 16 MiB request limit
         '422':
           description: Invalid filename, UUID, text, or unsupported fields
       requestBody:
@@ -521,6 +585,180 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /workspaces/{id}/files/search:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: humanSearchFileText
+      summary: SearchFileText
+      description: Viewer or higher; also /agent/... with files:read. Searches the text extracted from PDF and XLSX files (current versions only) with PostgreSQL 'simple' full-text search. Up to 20 hits, each with file_id, name, version_id, locator ({page} or {sheet, rows}), a snippet of at most 1 KiB with «matches», and trust untrusted_document.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      responses:
+        '200':
+          description: '{hits, profile}'
+        '422':
+          description: invalid_query (empty or longer than 200 characters).
+  /workspaces/{id}/files/{file}/versions/{version}/text:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: file
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: version
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: humanReadFileText
+      summary: ReadFileText
+      description: Viewer or higher; also /agent/... with files:read. The text AIDrive extracted from a PDF or XLSX version, in a window of at most 32 KiB (default 8 KiB) cut on UTF-8 boundaries, with [page N] / [sheet S, rows a-b] headers. status is not_requested, queued, running, done, partial, empty, password, unsupported or failed; coverage says what was read and left out (hidden sheets, cell comments). trust is always untrusted_document.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 32768
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+      - name: sheet
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '{file_id, name, version_id, profile, status, detail, coverage, trust, text, offset, next_offset, total_bytes}'
+        '404':
+          description: Not a member, or no such file or version in this space.
+        '415':
+          description: text_unsupported (not a PDF or XLSX).
+  /workspaces/{id}/files/{file}/versions/{version}/extract:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: file
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: version
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: humanExtractFileText
+      summary: ExtractFileText
+      description: Editor or owner; also /agent/... with files:write. Queues text extraction of this version (new PDF/XLSX versions are queued automatically). A failed job is queued again; a finished or running one is kept. Responds with the job status.
+      security:
+      - sessionCookie: []
+      responses:
+        '202':
+          description: '{status}'
+        '403':
+          description: read_only or insufficient_scope.
+        '415':
+          description: text_unsupported (not a PDF or XLSX).
+  /workspaces/{id}/files/{file}/versions/{version}/preview:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: file
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: version
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: humanPreviewFileVersion
+      summary: PreviewImageVersion
+      description: Human session required; viewer or higher. Serves the version inline only when its stored bytes are PNG, JPEG or WebP by signature (start and end of the format), never by name. Everything else (SVG, GIF, PDF, Office, video, text, truncated images) is 415 preview_unavailable and stays download-only.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The exact saved bytes.
+          headers:
+            Content-Type:
+              schema:
+                type: string
+                enum: [image/png, image/jpeg, image/webp]
+            Content-Disposition:
+              description: inline with an ASCII-safe filename.
+              schema:
+                type: string
+            Content-Security-Policy:
+              schema:
+                type: string
+                const: default-src 'none'; sandbox
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+            X-Content-Type-Options:
+              schema:
+                type: string
+                const: nosniff
+          content:
+            image/png: {}
+            image/jpeg: {}
+            image/webp: {}
+        '404':
+          description: Not a member of the space, or no such file or version in it.
+        '413':
+          description: file_too_large (above the current max_file_bytes).
+        '415':
+          description: preview_unavailable.
   /workspaces/{id}/files/{file}/versions/{version}/download:
     parameters:
     - name: id
@@ -549,7 +787,7 @@ paths:
       - sessionCookie: []
       responses:
         '200':
-          description: Exact saved UTF-8 text as attachment; filename uses UTF-8 percent encoding, never HTML rendering.
+          description: Exact saved bytes as an attachment with Content-Security-Policy sandbox. Text is text/plain; binary files are always application/octet-stream whatever their name. Filename uses UTF-8 percent encoding, never HTML rendering. Also /agent/... with files:read.
           headers:
             Content-Disposition:
               schema:
@@ -590,6 +828,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /workspaces/{id}/files/upload:
+    post:
+      operationId: uploadFile
+      summary: Create a file from raw bytes (any type)
+      description: "Body is the file's bytes (application/octet-stream). Query: name (no slashes or control characters, 1-255 characters), request_id (UUID; retries return the first version). .md/.txt names are stored as text and must be UTF-8 without NUL (422 invalid_text, 4194304 bytes max); every other name is a binary file up to max_file_bytes (413 file_too_large). Write access is checked before the body is read. Editor/owner session; also /agent/... with files:write. Responds 201 with FileVersion."
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: name, in: query, required: true, schema: { type: string } }
+      - { name: request_id, in: query, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/FileVersion' } } } }
+        '409': { description: name_taken or request_conflict }
+        '413': { description: file_too_large }
+        '422': { description: invalid_filename, invalid_text or invalid_request_id }
+  /workspaces/{id}/files/{file}/content:
+    put:
+      operationId: replaceFileContent
+      summary: Upload a new version from raw bytes
+      description: "Body is the new bytes. Query: base_version_id (the version you read; 409 version_conflict if the file moved on), request_id. A file keeps its kind: a text file takes UTF-8 text, a binary file takes bytes. Editor/owner session; also /agent/... with files:write. Responds 200 with FileVersion."
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: file, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: base_version_id, in: query, required: true, schema: { type: string, format: uuid } }
+      - { name: request_id, in: query, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/FileVersion' } } } }
+        '409': { description: version_conflict or request_conflict }
+        '413': { description: file_too_large }
+        '422': { description: invalid_text }
   /workspaces/{id}/files/{file}/restore:
     parameters:
     - name: id
@@ -651,7 +928,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '413':
-          description: Content above 256 KiB, or request body above the framework 2 MiB JSON limit
+          description: Content above 4 MiB, or request body above the 16 MiB request limit
         '422':
           description: Invalid filename, UUID, text, or unsupported fields
       requestBody:
@@ -758,7 +1035,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '413':
-          description: Content above 256 KiB, or request body above the framework 2 MiB JSON limit
+          description: Content above 4 MiB, or request body above the 16 MiB request limit
         '422':
           description: Invalid filename, UUID, text, or unsupported fields
       requestBody:
@@ -865,7 +1142,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '413':
-          description: Content above 256 KiB, or request body above the framework 2 MiB JSON limit
+          description: Content above 4 MiB, or request body above the 16 MiB request limit
         '422':
           description: Invalid filename, UUID, text, or unsupported fields
       requestBody:
@@ -1062,11 +1339,11 @@ paths:
   /pairing/{code}/decision:
     post:
       operationId: decidePairing
-      summary: "Session + same-origin. { decision: approved|denied, workspace_id, scope }. Approval issues an ordinary agent grant for the client's hash in a space the caller owns."
+      summary: "Session + same-origin. { decision: approved|denied, workspace_id, scope }. Approval issues an ordinary agent grant for the client's hash in a space the caller belongs to, up to the caller's role: viewer files:read, editor files:write, owner any. An omitted scope means files:write and is not lowered."
       parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
       responses:
         "200": { description: "{ status, agent_id }" }
-        "403": { description: owner_required }
+        "403": { description: member_required or scope_above_role }
         "404": { description: not_found }
         "409": { description: already_used }
         "429": { description: too_many_attempts }
@@ -1239,6 +1516,44 @@ paths:
         "200": { description: "{ status }" }
         "404": { description: not_found }
         "422": { description: invalid_artifact }
+  /local/signin:
+    post:
+      operationId: startLocalSignin
+      summary: "Ask to sign this browser in. -> { id, code, secret, expires_in }. Only when local trust is on, and only from this computer (loopback Host, no foreign forwarded host or address); no session needed. The page shows the six digit code and keeps the secret to poll; an owner types the code in a signed-in window to approve. At most three requests wait at once (429 too_many_requests); each lasts 120 seconds."
+      responses:
+        "200": { description: "{ id, code, secret, expires_in }" }
+        "403": { description: local_only }
+        "404": { description: local trust is off }
+        "429": { description: too_many_requests }
+  /local/signin/{id}/status:
+    post:
+      operationId: pollLocalSignin
+      summary: "{ secret } -> { state: pending | approved | denied | expired, expires_in?, url? }. The page that asked polls with its secret. approved carries the one-time /local/login/{code} link, handed over once; opening it sets the session cookie. A wrong secret is 404, an unknown or finished id answers expired."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "{ state, expires_in?, url? }" }
+        "403": { description: local_only }
+        "404": { description: wrong secret, or local trust is off }
+  /local/signin/pending:
+    get:
+      operationId: listLocalSigninRequests
+      summary: "-> { requests: [{ id, expires_in }] }. Owner session only. Deliberately carries no code: the owner reads it from the page that asked and types it to approve."
+      security: [{ sessionCookie: [] }]
+      responses:
+        "200": { description: "{ requests }" }
+        "401": { description: unauthenticated }
+  /local/signin/{id}/decision:
+    post:
+      operationId: decideLocalSignin
+      summary: "{ approve, code? } -> { ok }. Owner session only. Approving needs the six digit code of that request (spaces allowed); another code is 422 code_mismatch and changes nothing. The database function refuses a user without an unrevoked owner device (403 owner_only). A request already decided or expired is 404."
+      security: [{ sessionCookie: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: "{ ok }" }
+        "401": { description: unauthenticated }
+        "403": { description: owner_only }
+        "404": { description: not_found }
+        "422": { description: code_mismatch }
 components:
   securitySchemes:
     sessionCookie: { type: apiKey, in: cookie, name: __Host-aidrive_session }
@@ -1263,7 +1578,35 @@ components:
         byte_size:
           type: integer
           minimum: 0
-          maximum: 262144
+          maximum: 104857600
+        kind:
+          type: string
+          enum: [text, binary]
+        content_type:
+          type: string
+          description: Display label derived from the name; never used to serve the bytes.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the current version was saved.
+        actor_id:
+          type: string
+          format: uuid
+        agent_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        actor_email:
+          type:
+          - string
+          - 'null'
+          description: Email of the person who saved this version (or who issued the assistant key), as the activity timeline shows it.
+        agent_name:
+          type:
+          - string
+          - 'null'
+          description: Name of the assistant key that saved this version; null when a person saved it.
     FileList:
       type: object
       required:
@@ -1280,6 +1623,9 @@ components:
           - string
           - 'null'
           format: uuid
+        max_file_bytes:
+          type: integer
+          description: Server upload limit for binary files (AIDRIVE_MAX_FILE_BYTES, default 26214400, at most 104857600).
     FileVersion:
       type: object
       required:
@@ -1320,8 +1666,18 @@ components:
           - 'null'
           format: uuid
         content:
+          type:
+          - string
+          - 'null'
+          description: Exact UTF-8 text, no NUL; at most 4194304 bytes (not characters). null for binary files; fetch their bytes from the download route.
+        kind:
           type: string
-          description: Exact UTF-8 text, no NUL; at most 262144 bytes (not characters).
+          enum: [text, binary]
+        content_type:
+          type: string
+        byte_size:
+          type: integer
+          minimum: 0
         sha256:
           type: string
           pattern: ^[0-9a-f]{64}$
@@ -1333,6 +1689,16 @@ components:
           - string
           - 'null'
           format: uuid
+        actor_email:
+          type:
+          - string
+          - 'null'
+          description: Email of the person who saved this version (or who issued the assistant key), as the activity timeline shows it.
+        agent_name:
+          type:
+          - string
+          - 'null'
+          description: Name of the assistant key that saved this version; null when a person saved it.
         created_at:
           type: string
           format: date-time
@@ -1374,6 +1740,16 @@ components:
           - string
           - 'null'
           format: uuid
+        actor_email:
+          type:
+          - string
+          - 'null'
+          description: Email of the person who saved this version (or who issued the assistant key), as the activity timeline shows it.
+        agent_name:
+          type:
+          - string
+          - 'null'
+          description: Name of the assistant key that saved this version; null when a person saved it.
         created_at:
           type: string
           format: date-time
@@ -1424,7 +1800,7 @@ components:
           description: Trimmed .txt or .md label; no control characters or path separators.
         content:
           type: string
-          description: Exact UTF-8 text, no NUL; at most 262144 bytes (not characters).
+          description: Exact UTF-8 text, no NUL; at most 4194304 bytes (not characters).
     EditTextFile:
       type: object
       additionalProperties: false
@@ -1441,7 +1817,7 @@ components:
           format: uuid
         content:
           type: string
-          description: Exact UTF-8 text, no NUL; at most 262144 bytes (not characters).
+          description: Exact UTF-8 text, no NUL; at most 4194304 bytes (not characters).
     RestoreTextFile:
       type: object
       additionalProperties: false
@@ -1459,6 +1835,18 @@ components:
         source_version_id:
           type: string
           format: uuid
+    MemberRole: { type: string, enum: [owner, editor, viewer] }
+    MemberBody:
+      type: object
+      required: [member]
+      properties:
+        member:
+          type: object
+          required: [user_id, email, role]
+          properties:
+            user_id: { type: string, format: uuid }
+            email: { type: string }
+            role: { $ref: "#/components/schemas/MemberRole" }
     AgentGrant:
       type: object
       required: [id, name, scope, created_at, expires_at, status]

@@ -1,0 +1,27 @@
+.welcome { --signal: #8fe3c8; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(420px, 1.05fr); gap: 48px; align-items: center; padding: 40px 0 28px; color: #eef3ec; }
+.label { margin: 0 0 14px; font-size: 14px; font-weight: 600; color: #dbe5df; }
+.headline { margin: 0 0 18px; font: 600 clamp(38px, 4.6vw, 60px)/1.04 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.03em; }
+.headline em { font-style: normal; color: var(--signal); }
+.lead { margin: 0 0 28px; max-width: 520px; font-size: 17px; line-height: 1.6; color: #dbe5df; }
+.lead b { color: #eef3ec; font-weight: 600; }
+.primary { display: inline-flex; align-items: center; height: 48px; padding: 0 22px; border-radius: 13px; background: var(--signal); color: #072a20; font-size: 15px; font-weight: 650; }
+.primary:focus-visible { outline: 2px solid #eef3ec; outline-offset: 3px; }
+.steps { list-style: none; margin: 36px 0 0; padding: 0; display: grid; gap: 12px; font-size: 15px; }
+.steps li { display: flex; align-items: center; gap: 14px; color: #dbe5df; }
+.steps li:first-child { color: #eef3ec; }
+.steps span { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 13px; font-weight: 700; background: rgba(238, 243, 236, .14); }
+.steps li:first-child span { background: var(--signal); color: #072a20; }
+.lanes { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; min-height: 420px; }
+.lane { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 22px; background: rgba(238, 243, 236, .04); border: 1px solid rgba(238, 243, 236, .12); font-size: 15px; }
+.lane small { font-size: 14px; color: #dbe5df; }
+.lane[data-you] { background: rgba(143, 227, 200, .06); border-color: rgba(143, 227, 200, .4); }
+.slot { flex: 1; margin-top: 18px; display: grid; place-content: center; gap: 8px; text-align: center; padding: 20px; border-radius: 18px; border: 2px dashed rgba(143, 227, 200, .45); }
+.slot strong { font-size: 17px; }
+.slot span { font-size: 14px; color: #dbe5df; }
+@media (prefers-reduced-motion: no-preference) { .slot { animation: breathe 5s ease-in-out infinite; } }
+@keyframes breathe { 50% { border-color: rgba(143, 227, 200, .75); } }
+@media (max-width: 1000px) { .welcome { grid-template-columns: 1fr; } .lanes { min-height: 280px; } }
+@media (max-width: 640px) { .lanes { grid-template-columns: 1fr; } .lane:not([data-you]) { display: none; } }
+
+/* A <small> defaults to 0.8em; keep captions readable. */
+.welcome small { font-size: max(13px, .8em); }

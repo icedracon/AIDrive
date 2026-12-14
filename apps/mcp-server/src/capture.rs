@@ -343,7 +343,7 @@ fn clean_dialogue(text: &str) -> Option<(String, usize)> {
     (!text.trim().is_empty()).then(|| redact(&text))
 }
 
-fn cursor_key(profile: &str, t: &Transcript) -> String {
+pub(crate) fn cursor_key(profile: &str, t: &Transcript) -> String {
     format!(
         "{CAPTURE_VERSION}:{profile}:{}:{}",
         t.external_id,
@@ -382,7 +382,7 @@ fn namespace_codex_segment(t: &mut Transcript) {
 
 // ---------- parsers ----------
 
-fn short(text: &str, max: usize) -> String {
+pub(crate) fn short(text: &str, max: usize) -> String {
     if text.chars().count() > max {
         text.chars().take(max - 1).collect::<String>() + "…"
     } else {
@@ -606,7 +606,7 @@ pub fn parse_codex(content: &str) -> Option<(Transcript, usize)> {
         cwds: Vec::new(),
     };
     let mut redactions = 0;
-    let mut internal = false;
+    let mut saw_meta = false;
     for (line_no, line) in content.lines().enumerate() {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
             continue;
@@ -614,7 +614,14 @@ pub fn parse_codex(content: &str) -> Option<(Transcript, usize)> {
         let p = &v["payload"];
         let at = v["timestamp"].as_str().map(str::to_owned);
         match (v["type"].as_str(), p["type"].as_str()) {
-            (Some("session_meta"), _) => {
+            (Some("session_meta"), _) if !saw_meta => {
+                saw_meta = true;
+                if p["thread_source"].as_str().is_some_and(|s| s != "user")
+                    || p["source"].get("subagent").is_some()
+                    || p["forked_from_id"].is_string()
+                {
+                    return None;
+                }
                 t.external_id = p["id"]
                     .as_str()
                     .or(p["session_id"].as_str())
@@ -622,10 +629,6 @@ pub fn parse_codex(content: &str) -> Option<(Transcript, usize)> {
                     .to_owned();
                 t.cwd = p["cwd"].as_str().unwrap_or("").to_owned();
                 count_cwd(&mut t.cwds, &t.cwd.clone());
-                // Codex records its own reviewer/sub-agent threads as sessions;
-                // only threads the user started are conversation.
-                internal = p["thread_source"].as_str().is_some_and(|s| s != "user")
-                    || p["source"].get("subagent").is_some();
                 t.started = p["timestamp"].as_str().map(str::to_owned).or(at.clone());
             }
             (Some("turn_context"), _) => {
@@ -707,7 +710,7 @@ pub fn parse_codex(content: &str) -> Option<(Transcript, usize)> {
             _ => {}
         }
     }
-    if !t.external_id.is_empty() && !internal {
+    if !t.external_id.is_empty() {
         namespace_codex_segment(&mut t);
         Some((t, redactions))
     } else {
@@ -717,7 +720,7 @@ pub fn parse_codex(content: &str) -> Option<(Transcript, usize)> {
 
 // ---------- discovery ----------
 
-fn normalize(path: &str) -> String {
+pub(crate) fn normalize(path: &str) -> String {
     let mut p = path.replace('\\', "/").trim_end_matches('/').to_owned();
     // Git Bash and WSL spell C:\x as /c/x and /mnt/c/x.
     let b = p.as_bytes();
@@ -758,7 +761,7 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     }
 }
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
@@ -784,6 +787,9 @@ pub struct Options {
     pub profile: String,
     pub dry_run: bool,
     pub hook: bool,
+    // --profile given: the old import into one chosen space. Without it the
+    // import follows the folder bindings and consent, as backfill does.
+    pub profile_given: bool,
     // Automatic capture from a Claude Code hook: the space comes from the
     // folder binding of the session's working directory, a folder that is not
     // bound is never captured (binding a folder is the consent), only events
@@ -823,6 +829,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         return Err(usage.into());
     }
     Ok(Options {
+        profile_given: profile.is_some(),
         profile: profile.unwrap_or_else(|| client.clone()),
         project: project.unwrap_or_default(),
         client,
@@ -839,14 +846,14 @@ fn cursor_path() -> PathBuf {
     profile_dir().with_file_name("capture-cursor.json")
 }
 
-fn load_cursors() -> serde_json::Map<String, serde_json::Value> {
+pub(crate) fn load_cursors() -> serde_json::Map<String, serde_json::Value> {
     fs::read_to_string(cursor_path())
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
 }
 
-fn save_cursors(c: &serde_json::Map<String, serde_json::Value>) {
+pub(crate) fn save_cursors(c: &serde_json::Map<String, serde_json::Value>) {
     let path = cursor_path();
     let tmp = path.with_extension("tmp");
     if fs::write(&tmp, serde_json::Value::Object(c.clone()).to_string()).is_ok() {
@@ -862,8 +869,16 @@ pub fn main_cwd(
     t: &Transcript,
     bindings: &crate::connect::Bindings,
 ) -> Option<String> {
+    dominant_cwd(client, &t.cwds, bindings)
+}
+
+fn dominant_cwd(
+    client: &str,
+    cwds: &[(String, usize)],
+    bindings: &crate::connect::Bindings,
+) -> Option<String> {
     let mut groups: Vec<(Option<String>, usize, String, usize)> = Vec::new();
-    for (cwd, n) in &t.cwds {
+    for (cwd, n) in cwds {
         let path = normalize(cwd);
         let (_, folder) = resolve(client, Path::new(&path), bindings);
         match groups.iter_mut().find(|g| g.0 == folder) {
@@ -882,6 +897,65 @@ pub fn main_cwd(
         .max_by_key(|g| g.1)
         .filter(|g| g.0.is_some())
         .map(|g| g.2)
+}
+
+/// Where a session goes: the space bound to its folder (or, for a worktree,
+/// to its repository), or Unsorted when the folder is bound nowhere and the
+/// owner switched Unsorted on for this client.
+#[derive(Debug, PartialEq)]
+pub enum Route {
+    Space { profile: String, label: String },
+    NotBound,
+    ConsentOff(String),
+}
+
+/// `started` is when the session began (its first transcript timestamp).
+pub fn route(
+    client: &str,
+    cwd: &str,
+    bindings: &crate::connect::Bindings,
+    consent: &crate::connect::Consent,
+    started: Option<&str>,
+) -> Route {
+    route_with(
+        client,
+        cwd,
+        bindings,
+        consent,
+        crate::connect::unsorted(client),
+        started,
+    )
+}
+
+/// `unsorted`: the Unsorted profile and when it was switched on; only a
+/// session that started after that goes there.
+pub fn route_with(
+    client: &str,
+    cwd: &str,
+    bindings: &crate::connect::Bindings,
+    consent: &crate::connect::Consent,
+    unsorted: Option<(String, String)>,
+    started: Option<&str>,
+) -> Route {
+    let (name, folder) = resolve(client, Path::new(cwd), bindings);
+    match folder {
+        Some(folder) if capture_allowed(consent, client, &folder) => Route::Space {
+            profile: name,
+            label: record::label_of(cwd),
+        },
+        Some(folder) => Route::ConsentOff(folder),
+        None => match unsorted {
+            // The full folder rides in the label, so a session can be moved
+            // to its project once the folder is bound.
+            Some((profile, since)) if started.is_some_and(|s| s >= since.as_str()) => {
+                Route::Space {
+                    profile,
+                    label: short(&format!("{} · {cwd}", record::label_of(cwd)), 200),
+                }
+            }
+            _ => Route::NotBound,
+        },
+    }
 }
 
 /// Automatic capture for one hook call. Returns a one-line status for logs.
@@ -921,7 +995,25 @@ pub async fn run_auto(input: &str, client: &str) -> Result<String, String> {
         serde_json::from_str(input).map_err(|_| "hook input is not JSON".to_owned())?;
     let t = hook_transcript(client, &v)?;
     let event = v["hook_event_name"].as_str().unwrap_or("Stop");
-    sync(client, &t, v["cwd"].as_str().unwrap_or(""), event).await
+    Ok(
+        sync(client, &t, v["cwd"].as_str().unwrap_or(""), event, None)
+            .await?
+            .unwrap_or_default(),
+    )
+}
+
+pub(crate) fn automatic_route(
+    client: &str,
+    cwd: &str,
+    cwds: &[(String, usize)],
+    started: Option<&str>,
+) -> (Route, String) {
+    let bindings = load_bindings();
+    let cwd = dominant_cwd(client, cwds, &bindings).unwrap_or_else(|| cwd.to_owned());
+    (
+        route(client, &cwd, &bindings, &load_consent(), started),
+        cwd,
+    )
 }
 
 // Uploads what is new in one transcript to the space its folder is bound to,
@@ -932,35 +1024,35 @@ pub async fn sync(
     t: &Transcript,
     fallback_cwd: &str,
     event: &str,
-) -> Result<String, String> {
-    let bindings = load_bindings();
-    let cwd = main_cwd(client, t, &bindings).unwrap_or_else(|| {
-        if t.cwd.is_empty() {
-            fallback_cwd.to_owned()
-        } else {
-            t.cwd.clone()
-        }
-    });
-    let (name, folder) = resolve(client, Path::new(&cwd), &bindings);
-    let Some(folder) = folder else {
-        return Ok(format!(
-            "not captured: {cwd} is not inside a folder bound to an AIDrive space"
-        ));
+    watch: Option<&crate::watch::Attempt>,
+) -> Result<Option<String>, String> {
+    let cwd = if t.cwd.is_empty() {
+        fallback_cwd
+    } else {
+        &t.cwd
     };
-    if !capture_allowed(&load_consent(), client, &folder) {
-        return Ok(format!(
-            "not captured: automatic capture is off for {folder} (aidrive-mcp-server capture-consent --client {client} on)"
-        ));
-    }
-    if !within(&cwd, &folder) || t.events.is_empty() {
-        return Ok("nothing to capture".into());
+    let (route, cwd) = automatic_route(client, cwd, &t.cwds, t.started.as_deref());
+    let (name, label) = match route {
+        Route::Space { profile, label } => (profile, label),
+        Route::NotBound => {
+            return Ok(Some(format!(
+                "not captured: {cwd} is not inside a folder bound to an AIDrive space (aidrive-mcp-server capture-unsorted on keeps such sessions in Unsorted)"
+            )));
+        }
+        Route::ConsentOff(folder) => {
+            return Ok(Some(format!(
+                "not captured: automatic capture is off for {folder} (aidrive-mcp-server capture-consent --client {client} on)"
+            )));
+        }
+    };
+    if t.events.is_empty() {
+        return Ok(Some("nothing to capture".into()));
     }
     let profile = load_profile(&name)?;
     // Revisit historical truncations once; only advance after every fragment succeeds.
     let key = cursor_key(&name, t);
     let mut cursors = load_cursors();
     let done = cursors.get(&key).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-    let label = record::label_of(&cwd);
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(8))
         .build()
@@ -968,7 +1060,20 @@ pub async fn sync(
     let mut status = if done >= t.events.len() {
         "up to date".to_owned()
     } else {
-        let inserted = upload_from(&http, &profile, client, "hook", &label, t, done).await?;
+        if let Some(attempt) = watch
+            && !attempt.permitted(&http, &profile, &name).await?
+        {
+            return Ok(None);
+        }
+        let inserted = match upload_from(&http, &profile, client, "hook", &label, t, done).await {
+            Ok(inserted) => inserted,
+            Err(error) => {
+                if let Some(attempt) = watch {
+                    return attempt.refused(&profile, &name, t, error);
+                }
+                return Err(error.reason);
+            }
+        };
         cursors.insert(key.clone(), serde_json::Value::from(t.events.len()));
         save_cursors(&cursors);
         format!(
@@ -1011,7 +1116,7 @@ pub async fn sync(
             Err(e) => status.push_str(&format!("; session record skipped: {e}")),
         }
     }
-    Ok(status)
+    Ok(Some(status))
 }
 
 // The record is rewritten at most every 5 minutes while the session runs (so
@@ -1049,10 +1154,14 @@ async fn write_record(
     if let Some(file_id) = prior["file_id"].as_str() {
         // Someone may have edited the record; then build on their version.
         let current = send(http.get(format!("{base}/{file_id}"))).await?;
+        if let Some(error) = current["error"].as_str() {
+            return Err(format!(
+                "lookup of record {name} ({file_id}) failed: {error}"
+            ));
+        }
         let base_version = current["version_id"]
             .as_str()
-            .or(prior["version_id"].as_str())
-            .unwrap_or_default()
+            .ok_or_else(|| format!("lookup of record {name} ({file_id}) returned no version"))?
             .to_owned();
         if current["content"].as_str() == Some(content) {
             return Ok((file_id.to_owned(), base_version));
@@ -1076,10 +1185,85 @@ async fn upload(
     label: &str,
     t: &Transcript,
 ) -> Result<usize, String> {
-    upload_from(http, p, client, origin, label, t, 0).await
+    upload_from(http, p, client, origin, label, t, 0)
+        .await
+        .map_err(String::from)
 }
 
-async fn upload_from(
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct UploadFailure {
+    pub status: Option<u16>,
+    pub code: String,
+    pub session_id: Option<String>,
+    pub batch: String,
+    pub reason: String,
+}
+
+impl From<UploadFailure> for String {
+    fn from(error: UploadFailure) -> Self {
+        error.reason
+    }
+}
+
+impl UploadFailure {
+    pub fn transient(&self) -> bool {
+        self.code != "oversize"
+            && self
+                .status
+                .is_none_or(|s| s >= 500 || matches!(s, 408 | 429))
+    }
+}
+
+async fn capture_request<T: serde::de::DeserializeOwned>(
+    request: reqwest::RequestBuilder,
+    p: &Profile,
+    sid: Option<&str>,
+    batch: String,
+) -> Result<T, UploadFailure> {
+    let failure = |status, code: &str, reason| UploadFailure {
+        status,
+        code: code.to_owned(),
+        session_id: sid.map(str::to_owned),
+        batch: batch.clone(),
+        reason,
+    };
+    let response = request.send().await.map_err(|e| {
+        let reason = if e.is_timeout() {
+            "AIDrive capture timed out"
+        } else {
+            "AIDrive API is unreachable"
+        };
+        failure(None, "transport", reason.to_owned())
+    })?;
+    let status = response.status();
+    if status.is_success() {
+        return response
+            .json()
+            .await
+            .map_err(|_| failure(None, "response", "unexpected capture response".into()));
+    }
+    let body = response
+        .json::<serde_json::Value>()
+        .await
+        .unwrap_or_default();
+    let code = body["error"]
+        .as_str()
+        .filter(|s| s.len() <= 80 && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
+        .unwrap_or("http_error");
+    let reason = if code == "recapture_authorization_required"
+        && let Some(sid) = sid
+    {
+        format!(
+            "Legacy recapture needs the session owner's authorization for this capture agent. POST /workspaces/{}/sessions/{sid}/recapture-authorization with its agent_id (HTTP {status}); cursor unchanged",
+            p.workspace_id
+        )
+    } else {
+        format!("AIDrive refused capture (HTTP {status}, {code}); cursor unchanged")
+    };
+    Err(failure(Some(status.as_u16()), code, reason))
+}
+
+pub(crate) async fn upload_from(
     http: &reqwest::Client,
     p: &Profile,
     client: &str,
@@ -1087,28 +1271,29 @@ async fn upload_from(
     label: &str,
     t: &Transcript,
     skip: usize,
-) -> Result<usize, String> {
+) -> Result<usize, UploadFailure> {
     let base = format!("{}/agent/workspaces/{}/sessions", p.api_url, p.workspace_id);
-    let session: serde_json::Value = http
-        .post(&base)
-        .bearer_auth(&p.token)
-        .json(&serde_json::json!({
-            "client": if client == "claude" { "claude-code" } else { "codex" },
-            "external_id": t.external_id,
-            "label": label,
-            "origin": origin,
-            "started_at": t.started,
-            "ended_at": t.ended,
-        }))
-        .send()
-        .await
-        .map_err(|_| "AIDrive API is unreachable".to_owned())?
-        .json()
-        .await
-        .map_err(|_| "unexpected response".to_owned())?;
-    let sid = session["session_id"]
-        .as_str()
-        .ok_or_else(|| format!("AIDrive refused the session: {session}"))?;
+    #[derive(serde::Deserialize)]
+    struct Session {
+        session_id: String,
+    }
+    let session: Session = capture_request(
+        http.post(&base)
+            .bearer_auth(&p.token)
+            .json(&serde_json::json!({
+                "client": if client == "claude" { "claude-code" } else { "codex" },
+                "external_id": t.external_id,
+                "label": label,
+                "origin": origin,
+                "started_at": t.started,
+                "ended_at": t.ended,
+            })),
+        p,
+        None,
+        "session upsert".into(),
+    )
+    .await?;
+    let sid = session.session_id.as_str();
     let mut inserted = 0;
     let mut pending = Vec::new();
     let mut bytes = 32;
@@ -1138,17 +1323,20 @@ async fn upload_from(
                 fragment["content_sha256"] = digest.clone().into();
                 fragment["legacy_sha256"] = legacy_digest.as_deref().unwrap().into();
             }
-            let size = serde_json::to_vec(&fragment)
-                .map_err(|_| "cannot encode capture")?
-                .len()
-                + 1;
+            let size = fragment.to_string().len() + 1;
             if !pending.is_empty() && (pending.len() == BATCH || bytes + size > MAX_BATCH_BYTES) {
                 inserted +=
                     send_events(http, p, &base, sid, std::mem::take(&mut pending), false).await?;
                 bytes = 32;
             }
             if size + 32 > MAX_BATCH_BYTES {
-                return Err("capture fragment exceeds request limit".into());
+                return Err(UploadFailure {
+                    status: None,
+                    code: "oversize".into(),
+                    session_id: Some(sid.to_owned()),
+                    batch: format!("ordinal {ordinal}, chunk {index}"),
+                    reason: "capture fragment exceeds request limit".into(),
+                });
             }
             pending.push(fragment);
             bytes += size;
@@ -1167,25 +1355,29 @@ async fn send_events(
     sid: &str,
     events: Vec<serde_json::Value>,
     complete: bool,
-) -> Result<usize, String> {
-    let response = http
+) -> Result<usize, UploadFailure> {
+    #[derive(serde::Deserialize)]
+    struct Inserted {
+        inserted: usize,
+    }
+    let position = |e: &serde_json::Value| {
+        format!(
+            "{}#{}",
+            e["ordinal"],
+            e["chunk_index"].as_u64().unwrap_or(0)
+        )
+    };
+    let batch = format!(
+        "{}..{}",
+        events.first().map(position).unwrap_or_default(),
+        events.last().map(position).unwrap_or_default()
+    );
+    let request = http
         .post(format!("{base}/{sid}/events"))
         .bearer_auth(&p.token)
-        .json(&serde_json::json!({"events": events, "complete": complete}))
-        .send()
-        .await
-        .map_err(|_| "AIDrive API is unreachable")?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "AIDrive refused capture (HTTP {}); cursor unchanged",
-            response.status()
-        ));
-    }
-    let body: serde_json::Value = response.json().await.map_err(|_| "unexpected response")?;
-    body["inserted"]
-        .as_u64()
-        .map(|n| n as usize)
-        .ok_or_else(|| "unexpected capture response".into())
+        .json(&serde_json::json!({"events": events, "complete": complete}));
+    let body: Inserted = capture_request(request, p, Some(sid), batch).await?;
+    Ok(body.inserted)
 }
 
 pub async fn run(o: Options) -> Result<(), String> {
@@ -1196,6 +1388,22 @@ pub async fn run(o: Options) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         println!("{}", run_auto(&input, &o.client).await?);
         return Ok(());
+    }
+    if !o.hook && !o.profile_given {
+        return crate::backfill::run(crate::backfill::Options {
+            clients: vec![if o.client == "claude" {
+                "claude"
+            } else {
+                "codex"
+            }],
+            dry_run: o.dry_run,
+            since: None,
+            budget_mb: 1024,
+            batch: 25,
+            min_free_gb: 10,
+            project: Some(o.project.clone()),
+        })
+        .await;
     }
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
@@ -1446,6 +1654,76 @@ pub fn install_hooks_for(client: &str, remove: bool) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn single_response(status: &'static str, body: &'static str) -> Profile {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut len = 0;
+            for line in reader.by_ref().lines() {
+                let line = line.unwrap();
+                if line.is_empty() {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length: ") {
+                    len = value.parse().unwrap();
+                }
+            }
+            reader.read_exact(&mut vec![0; len]).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        });
+        Profile {
+            api_url: format!("http://{addr}"),
+            workspace_id: "space".into(),
+            workspace_name: "Space".into(),
+            scope: "files:write".into(),
+            token: "test".into(),
+            client: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_session_record_stops_at_lookup() {
+        let p = single_response("404 Not Found", r#"{"error":"not_found"}"#);
+        let prior = serde_json::json!({"file_id":"file-42","version_id":"stale"});
+        let error = write_record(&reqwest::Client::new(), &p, &prior, "notes.md", "changed")
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error,
+            "lookup of record notes.md (file-42) failed: not_found"
+        );
+    }
+
+    #[tokio::test]
+    async fn refused_legacy_batch_names_the_owner_action() {
+        let p = single_response(
+            "422 Unprocessable Entity",
+            r#"{"error":"recapture_authorization_required"}"#,
+        );
+        let error = send_events(
+            &reqwest::Client::new(),
+            &p,
+            &p.api_url,
+            "session",
+            vec![],
+            true,
+        )
+        .await
+        .unwrap_err();
+        assert!(error.reason.contains("owner's authorization"));
+        assert!(error.reason.contains(
+            "POST /workspaces/space/sessions/session/recapture-authorization with its agent_id"
+        ));
+    }
+
     #[test]
     fn native_dialogue_keeps_long_bilingual_text_and_redacts_before_boundaries() {
         let input = format!(
@@ -1560,6 +1838,7 @@ mod tests {
             workspace_name: "Synthetic".into(),
             scope: "files:write".into(),
             token: std::env::var("AIDRIVE_CAPTURE_TEST_TOKEN").unwrap(),
+            client: None,
         };
         let raw = format!(
             "{}password=synthetic_boundary_value {}",
@@ -1901,8 +2180,25 @@ mod tests {
         );
         assert!(clean("a\0b").is_some_and(|(c, _)| c == "ab"));
         if cfg!(windows) {
-            assert_eq!(normalize("/c/Work/Sample"), "c:/work/sample");
-            assert_eq!(normalize("/mnt/c/Work/Sample"), "c:/work/sample");
+            assert_eq!(normalize("/c/Data/X"), "c:/data/x");
+            assert_eq!(normalize("/mnt/c/Data/X"), "c:/data/x");
+        }
+    }
+
+    #[test]
+    fn codex_inherited_meta_cannot_reidentify_a_rollout() {
+        let parent = r#"{"type":"session_meta","payload":{"id":"parent","cwd":"/parent"}}"#;
+        for marker in [
+            r#""source":{"subagent":{}}"#,
+            r#""forked_from_id":"parent""#,
+        ] {
+            let child = format!(r#"{{"type":"session_meta","payload":{{"id":"child",{marker}}}}}"#);
+            assert!(parse_codex(&format!("{child}\n{parent}")).is_none());
+            let (user, _) = parse_codex(&format!("{parent}\n{child}")).unwrap();
+            assert_eq!(
+                (user.external_id.as_str(), user.cwd.as_str()),
+                ("parent", "/parent")
+            );
         }
     }
 
@@ -2032,5 +2328,103 @@ mod tests {
         assert!(within("/w/aidrive/apps", "/w/aidrive"));
         assert!(!within("/w/aidrive-old", "/w/aidrive"));
         assert!(!within("/w", "/w/aidrive"));
+    }
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+    use crate::connect::{Bindings, Consent};
+
+    fn setup(consent_on: bool) -> (Bindings, Consent) {
+        let app = crate::connect::folder_key(Path::new("C:/code/app"));
+        let mut b = Bindings::new();
+        b.entry("claude".into())
+            .or_default()
+            .insert(app.clone(), "claude-app".into());
+        let mut c = Consent::new();
+        c.entry("claude".into())
+            .or_default()
+            .insert(app, consent_on);
+        (b, c)
+    }
+
+    #[test]
+    fn sessions_go_to_the_bound_space_or_unsorted_or_nowhere() {
+        let (b, c) = setup(true);
+        let now = Some("2026-12-07T12:00:00.000Z");
+        let on = || {
+            Some((
+                "claude-unsorted".to_string(),
+                "2026-12-07T10:00:00Z".to_string(),
+            ))
+        };
+        assert_eq!(
+            route_with("claude", "C:/code/app/src", &b, &c, None, now),
+            Route::Space {
+                profile: "claude-app".into(),
+                label: "src".into()
+            }
+        );
+        // A Claude Code worktree of the bound repository: same space, labelled by the repository.
+        assert_eq!(
+            route_with(
+                "claude",
+                "C:/code/app/.claude/worktrees/brave-otter",
+                &b,
+                &c,
+                None,
+                now
+            ),
+            Route::Space {
+                profile: "claude-app".into(),
+                label: "app (worktree brave-otter)".into()
+            }
+        );
+        assert_eq!(
+            route_with("claude", "C:/other/tool", &b, &c, None, now),
+            Route::NotBound
+        );
+        match route_with("claude", "C:/other/tool", &b, &c, on(), now) {
+            Route::Space { profile, label } => {
+                assert_eq!(profile, "claude-unsorted");
+                assert!(label.contains("C:/other/tool"), "{label}");
+            }
+            other => panic!("{other:?}"),
+        }
+        // Sessions that began before Unsorted was switched on stay out of it.
+        assert_eq!(
+            route_with(
+                "claude",
+                "C:/other/tool",
+                &b,
+                &c,
+                on(),
+                Some("2026-12-06T23:59:59Z")
+            ),
+            Route::NotBound
+        );
+        assert_eq!(
+            route_with("claude", "C:/other/tool", &b, &c, on(), None),
+            Route::NotBound
+        );
+        let (b, c) = setup(false);
+        assert!(
+            matches!(
+                route_with("claude", "C:/code/app", &b, &c, on(), now),
+                Route::ConsentOff(_)
+            ),
+            "switched-off capture stays off, Unsorted or not"
+        );
+    }
+
+    #[test]
+    fn utc_now_is_comparable_with_transcript_times() {
+        let now = crate::connect::utc_now();
+        assert_eq!(now.len(), 20, "{now}");
+        assert!(
+            now.as_str() > "2026-01-01T00:00:00Z" && now.ends_with('Z'),
+            "{now}"
+        );
     }
 }

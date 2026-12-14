@@ -1,11 +1,10 @@
 // Automatic session record (M6): the same sections every time, built only
 // from the structure of the captured (already redacted) transcript plus the
-// project's `git` state, without a model. It is a derived summary (PRODUCT.md:
-// derived summaries are labelled and are not accepted facts); the captured
+// project's `git` state, without a model. It is a derived summary and is labelled as such; the captured
 // session it names holds the source.
 
 use crate::capture::{Event, Transcript, redact};
-use std::{collections::BTreeSet, path::Path, process::Command};
+use std::{collections::BTreeSet, path::Path};
 
 const EDIT_TOOLS: &[&str] = &["Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch"];
 const SHELL_TOOLS: &[&str] = &["Bash", "PowerShell", "shell", "exec_command", "local_shell"];
@@ -100,7 +99,7 @@ fn matching_lines<'a>(events: &'a [&'a Event], words: &[&str], max: usize) -> Ve
 /// change summary. Read-only; redacted like the transcript; None outside git.
 pub fn git_state(cwd: &str) -> Option<String> {
     let run = |args: &[&str]| -> Option<String> {
-        let out = Command::new("git")
+        let out = crate::console::command("git")
             .arg("-C")
             .arg(cwd)
             .args(args)
@@ -291,11 +290,18 @@ pub fn file_name(label: &str, external_id: &str, started: Option<&str>) -> Strin
     )
 }
 
+// A worktree's sessions are labelled by their repository, with the worktree
+// named after it, so the history shows the project and which copy of it.
 pub fn label_of(cwd: &str) -> String {
-    Path::new(cwd)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| "project".into())
+    let name = |p: &Path| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "project".into())
+    };
+    match crate::connect::worktree_of(Path::new(cwd)) {
+        Some((repo, worktree)) => format!("{} (worktree {worktree})", name(&repo)),
+        None => name(Path::new(cwd)),
+    }
 }
 
 #[cfg(test)]
@@ -420,11 +426,11 @@ mod tests {
     fn file_names_are_stable_and_safe() {
         assert_eq!(
             file_name(
-                "AIDrive launch!",
-                "c9c89b24-5433",
+                "Sample project!",
+                "face0001-0001",
                 Some("2026-11-22T14:00:00Z")
             ),
-            "session-auto-aidrive-launch-2026-11-22-c9c89b24.md"
+            "session-auto-sample-project-2026-11-22-face0001.md"
         );
         assert_eq!(
             file_name("..", "", None),

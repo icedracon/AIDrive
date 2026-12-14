@@ -1,5 +1,5 @@
 {
-  "about": "AIDrive memory evaluation, development set (docs/PRODUCT.md, Memory evaluation protocol). Synthetic project history for a fictional tutoring app, written for this set; not the founder's data. Retrieval only: answer generation is evaluated separately. The locked 100-case held-out set must use a different project history and is not part of this file.",
+  "about": "AIDrive memory evaluation, development set. Synthetic project history for a fictional tutoring app, written for this set; not the founder's data. Retrieval only: answer generation is evaluated separately. The locked 100-case held-out set must use a different project history and is not part of this file.",
   "steps": [
     {"op": "file", "key": "pricing", "name": "pricing.md", "content": "TutorBook pricing: flat 9 USD per month for individual tutors. No per-seat plans."},
     {"op": "file", "key": "launch", "name": "launch.md", "content": "Launch: public beta in April in Yerevan."},

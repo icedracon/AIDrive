@@ -4,7 +4,6 @@
 // AIDrive never deletes anything: it reports, the assistant decides.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// This machine's name as registered files record it (lower case).
 pub fn host() -> String {
@@ -42,7 +41,7 @@ pub fn locate(path: &str) -> (String, Option<String>, Option<String>) {
     // The nearest existing ancestor, so a file about to be created still finds its checkout.
     let probe = dir.ancestors().find(|d| d.is_dir()).map(Path::to_path_buf);
     let git = |args: &[&str]| -> Option<String> {
-        let out = Command::new("git")
+        let out = crate::console::command("git")
             .arg("-C")
             .arg(probe.as_ref()?)
             .args(args)

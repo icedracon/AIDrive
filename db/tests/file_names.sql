@@ -44,3 +44,16 @@ SELECT :'first' = :'again' AS same \gset
 \echo 'FAIL N04 retry did not return the first version'
 SELECT 1/0;
 \endif
+
+-- 0031: text files up to 4 MiB.
+BEGIN; SELECT set_config('app.user_id', :'owner_id', true), set_config('app.workspace_id', :'ws', true) \gset
+DO $$ BEGIN
+    PERFORM app.write_text_file(current_setting('test.ws')::uuid, gen_random_uuid(), 'create', NULL, NULL, 'big.md', repeat('a', 4194304), NULL);
+    RAISE NOTICE 'PASS N05 a 4 MiB text file is stored';
+END $$;
+DO $$ BEGIN
+    PERFORM app.write_text_file(current_setting('test.ws')::uuid, gen_random_uuid(), 'create', NULL, NULL, 'too-big.md', repeat('a', 4194305), NULL);
+    RAISE EXCEPTION 'FAIL N06: a file above 4 MiB was stored';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'PASS N06 a file above 4 MiB is refused';
+END $$;
+ROLLBACK;

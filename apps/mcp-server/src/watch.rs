@@ -16,13 +16,15 @@
 // when it is not running.
 
 use crate::capture::{self, discover, parse_claude, parse_codex};
-use crate::connect::profile_dir;
+use crate::connect::{Profile, profile_dir};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -55,17 +57,301 @@ fn notable(status: &str) -> bool {
         || status == "nothing to capture")
 }
 
-/// One pass over recent transcripts. A transcript is read again only when it
-/// changed; a failed upload is retried on the next pass.
-pub async fn pass(seen: &mut HashMap<PathBuf, SystemTime>) -> Vec<String> {
+#[derive(Clone, Serialize, Deserialize)]
+struct Refusal {
+    source: PathBuf,
+    modified: SystemTime,
+    length: u64,
+    profile: String,
+    authorization: String,
+    cwd: String,
+    cwds: Vec<(String, usize)>,
+    started: Option<String>,
+    cursor_key: String,
+    events: usize,
+    failed: capture::UploadFailure,
+    at: u64,
+    attempts: u32,
+    probe_failures: u32,
+    next_probe: u64,
+}
+
+impl Refusal {
+    fn save(&self, path: &PathBuf) -> Result<(), String> {
+        crate::connect::write_private(
+            path,
+            &serde_json::to_string(self).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("cannot persist refusal: {e}"))
+    }
+}
+
+fn authorization(p: &Profile) -> String {
+    format!(
+        "{:x}",
+        Sha256::digest(
+            serde_json::to_vec(&(&p.api_url, &p.workspace_id, &p.scope, &p.token))
+                .expect("string tuple")
+        )
+    )
+}
+
+fn backoff(attempts: u32) -> u64 {
+    (60_u64 << attempts.saturating_sub(1).min(6)).min(3600)
+}
+
+pub(crate) struct Attempt {
+    source: PathBuf,
+    modified: SystemTime,
+    length: u64,
+    state_path: PathBuf,
+    previous: Option<Refusal>,
+    explicit: bool,
+    checked_authorization: Option<String>,
+}
+
+impl Attempt {
+    fn load(
+        source: &Path,
+        modified: SystemTime,
+        length: u64,
+        state_path: PathBuf,
+        explicit: bool,
+    ) -> Result<Self, String> {
+        let previous = match fs::read(&state_path) {
+            Ok(bytes) => Some(
+                serde_json::from_slice(&bytes)
+                    .map_err(|e| format!("invalid capture refusal: {e}"))?,
+            ),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("cannot read capture refusal: {e}")),
+        };
+        Ok(Self {
+            source: source.to_owned(),
+            modified,
+            length,
+            state_path,
+            previous,
+            explicit,
+            checked_authorization: None,
+        })
+    }
+
+    async fn should_read(
+        &mut self,
+        http: &reqwest::Client,
+        client: &str,
+        cursors: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<bool, String> {
+        let Some(prior) = &self.previous else {
+            return Ok(true);
+        };
+        if prior.modified != self.modified || prior.length != self.length {
+            return Ok(true);
+        }
+        let (route, _) =
+            capture::automatic_route(client, &prior.cwd, &prior.cwds, prior.started.as_deref());
+        let capture::Route::Space { profile: name, .. } = route else {
+            return Ok(false);
+        };
+        if prior.profile == name
+            && cursors
+                .get(&prior.cursor_key)
+                .and_then(|v| v.as_u64())
+                .is_some_and(|n| n >= prior.events as u64)
+        {
+            return Ok(true);
+        }
+        let profile = crate::connect::load_profile(&name)?;
+        if !self.permitted(http, &profile, &name).await? {
+            return Ok(false);
+        }
+        self.checked_authorization = Some(authorization(&profile));
+        Ok(true)
+    }
+
+    pub(crate) async fn permitted(
+        &self,
+        http: &reqwest::Client,
+        profile: &Profile,
+        name: &str,
+    ) -> Result<bool, String> {
+        let Some(prior) = &self.previous else {
+            return Ok(true);
+        };
+        let auth = authorization(profile);
+        if self.checked_authorization.as_ref() == Some(&auth)
+            || self.explicit
+            || prior.profile != name
+            || prior.authorization != auth
+        {
+            return Ok(true);
+        }
+        if prior.failed.transient() {
+            return Ok(crate::inbox::now() >= prior.at.saturating_add(backoff(prior.attempts)));
+        }
+        if prior.modified != self.modified || prior.length != self.length {
+            return Ok(true);
+        }
+        let suffix = match prior.failed.code.as_str() {
+            "recapture_authorization_required" => match &prior.failed.session_id {
+                Some(sid) => format!("?session={}", crate::encode(sid)),
+                None => return Ok(false),
+            },
+            "read_only" | "invalid_agent_token" | "insufficient_scope" => String::new(),
+            _ => return Ok(false),
+        };
+        let now = crate::inbox::now();
+        if now < prior.next_probe {
+            return Ok(false);
+        }
+        let url = format!(
+            "{}/agent/workspaces/{}/sessions/capture-authorization{suffix}",
+            profile.api_url, profile.workspace_id
+        );
+        let response = http.get(url).bearer_auth(&profile.token).send().await;
+        let allowed = match response {
+            Ok(r) if r.status().is_success() => r.json::<bool>().await.ok(),
+            Ok(r) if r.status().is_client_error() && !matches!(r.status().as_u16(), 408 | 429) => {
+                Some(false)
+            }
+            _ => None,
+        };
+        if allowed.is_none() || (allowed == Some(false) && prior.probe_failures != 0) {
+            let mut state = prior.clone();
+            state.probe_failures = if allowed.is_none() {
+                state.probe_failures.saturating_add(1)
+            } else {
+                0
+            };
+            state.next_probe = if allowed.is_none() {
+                now.saturating_add(backoff(state.probe_failures))
+            } else {
+                0
+            };
+            state.save(&self.state_path)?;
+        }
+        Ok(allowed == Some(true))
+    }
+
+    pub(crate) fn refused(
+        &self,
+        profile: &Profile,
+        name: &str,
+        transcript: &capture::Transcript,
+        failed: capture::UploadFailure,
+    ) -> Result<Option<String>, String> {
+        let auth = authorization(profile);
+        let previous = self
+            .previous
+            .as_ref()
+            .filter(|p| p.profile == name && p.authorization == auth);
+        let repeated = previous.is_some_and(|p| p.failed == failed);
+        let message = format!(
+            "{} [{}; batch {}] {}",
+            self.source.display(),
+            name,
+            failed.batch,
+            failed.reason
+        );
+        let state = Refusal {
+            source: self.source.clone(),
+            modified: self.modified,
+            length: self.length,
+            profile: name.to_owned(),
+            authorization: auth,
+            cwd: transcript.cwd.clone(),
+            cwds: transcript.cwds.clone(),
+            started: transcript.started.clone(),
+            cursor_key: capture::cursor_key(name, transcript),
+            events: transcript.events.len(),
+            failed,
+            at: crate::inbox::now(),
+            attempts: previous
+                .filter(|p| p.failed.transient())
+                .map_or(1, |p| p.attempts.saturating_add(1)),
+            probe_failures: 0,
+            next_probe: 0,
+        };
+        state
+            .save(&self.state_path)
+            .map_err(|e| format!("{message}; {e}"))?;
+        if repeated { Ok(None) } else { Err(message) }
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        if self.previous.is_some() {
+            match fs::remove_file(&self.state_path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("cannot clear capture refusal: {e}"));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+async fn pass(seen: &mut HashMap<PathBuf, SystemTime>, explicit: bool) -> Vec<String> {
+    // A manual retry and the background watcher share refusal files.
+    let dir = profile_dir().with_file_name("capture-refusals");
+    let locked = fs::create_dir_all(&dir).and_then(|()| {
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .create(true)
+            .open(dir.join("watch.lock"))?;
+        file.lock()?;
+        Ok(file)
+    });
+    let _lock = match locked {
+        Ok(file) => file,
+        Err(e) => return vec![format!("cannot lock capture refusals: {e}")],
+    };
     let mut out = Vec::new();
+    let http = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(8))
+        .build()
+    {
+        Ok(http) => http,
+        Err(e) => return vec![e.to_string()],
+    };
+    let cursors = capture::load_cursors();
     for client in ["claude", "codex"] {
         for file in discover(client) {
-            let Ok(modified) = fs::metadata(&file).and_then(|m| m.modified()) else {
+            let Ok(meta) = fs::metadata(&file) else {
                 continue;
             };
-            if modified.elapsed().is_ok_and(|e| e > RECENT) || seen.get(&file) == Some(&modified) {
+            let Ok(modified) = meta.modified() else {
                 continue;
+            };
+            if seen.get(&file) == Some(&modified) {
+                continue;
+            }
+            let key = format!(
+                "{:x}.json",
+                Sha256::digest(file.as_os_str().as_encoded_bytes())
+            );
+            let state_path = dir.join(key);
+            if modified.elapsed().is_ok_and(|e| e > RECENT) && !state_path.exists() {
+                continue;
+            }
+            let mut attempt = match Attempt::load(&file, modified, meta.len(), state_path, explicit)
+            {
+                Ok(a) => a,
+                Err(e) => {
+                    out.push(e);
+                    continue;
+                }
+            };
+            match attempt.should_read(&http, client, &cursors).await {
+                Ok(false) => continue,
+                Err(e) => {
+                    out.push(e);
+                    continue;
+                }
+                Ok(true) => {}
             }
             let Ok(content) = fs::read_to_string(&file) else {
                 continue;
@@ -76,16 +362,28 @@ pub async fn pass(seen: &mut HashMap<PathBuf, SystemTime>) -> Vec<String> {
                 parse_codex(&content)
             };
             let Some((t, _)) = parsed else {
+                if let Err(e) = attempt.clear() {
+                    out.push(e);
+                    continue;
+                }
                 seen.insert(file, modified);
                 continue;
             };
-            match capture::sync(client, &t, "", "Watch").await {
-                Ok(status) => {
+            match capture::sync(client, &t, "", "Watch", Some(&attempt)).await {
+                Ok(Some(status)) => {
+                    if attempt.previous.is_some() && status.starts_with("not captured") {
+                        continue;
+                    }
+                    if let Err(e) = attempt.clear() {
+                        out.push(e);
+                        continue;
+                    }
                     if notable(&status) {
                         out.push(status);
                     }
                     seen.insert(file, modified);
                 }
+                Ok(None) => {}
                 Err(e) => out.push(format!("{client} {}: {e}", t.external_id)),
             }
         }
@@ -205,7 +503,7 @@ pub fn ensure_running() {
     #[cfg(not(windows))]
     {
         // Unix closes every other descriptor on exec (CLOEXEC).
-        let _ = std::process::Command::new(exe)
+        let _ = crate::console::command(exe)
             .arg("watch")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -242,8 +540,9 @@ pub async fn run(args: &[String]) -> Result<(), String> {
         .unwrap_or(60)
         .clamp(15, 3600);
     let mut seen = HashMap::new();
-    if args.iter().any(|a| a == "--once") {
-        let lines = pass(&mut seen).await;
+    let explicit = args.iter().any(|a| a == "--retry");
+    if args.iter().any(|a| a == "--once") || explicit {
+        let lines = pass(&mut seen, explicit).await;
         for l in &lines {
             println!("{l}");
         }
@@ -295,10 +594,10 @@ pub async fn run(args: &[String]) -> Result<(), String> {
     log(&format!("started, every {interval}s"));
     let mut last_index: Option<std::time::Instant> = None;
     loop {
-        for line in pass(&mut seen).await {
+        for line in pass(&mut seen, false).await {
             log(&line);
         }
-        if last_index.is_none_or(|t| t.elapsed() >= Duration::from_secs(3600)) {
+        if last_index.is_none_or(|t| t.elapsed() >= Duration::from_secs(rescan_secs())) {
             last_index = Some(std::time::Instant::now());
             for line in index_build_dirs().await {
                 log(&line);
@@ -308,17 +607,37 @@ pub async fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// Once an hour: register build and package folders found in folders bound
-/// to a space (with capture on), with their measured size, as "refresh"
-/// entries: a known folder only updates its size, so review dates and
-/// decisions stay. New folders get a 7-day review date. Nothing is deleted.
+/// Hourly, or every 10 minutes while the disk is low.
+fn rescan_secs() -> u64 {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    match crate::disk::free_space(&home) {
+        Some((free, total)) if crate::disk::is_low(free, total) => 600,
+        _ => 3600,
+    }
+}
+
+/// One machine-wide scan: build and package folders in every bound folder
+/// and Claude Code scratchpads, measured and kept locally (disk-scan.json)
+/// for the prompt hook and the brief. Measuring needs no capture consent;
+/// only folders inside a bound folder with capture on are registered with
+/// that folder's space, as "refresh" entries: a known folder only updates its
+/// size, so review dates and decisions stay. New folders get a 7-day review
+/// date. Nothing is deleted.
 pub async fn index_build_dirs() -> Vec<String> {
     use crate::connect::{capture_allowed, load_bindings, load_consent, load_profile};
     let bindings = load_bindings();
     let consent = load_consent();
+    let mut roots: Vec<PathBuf> = Vec::new();
     let mut targets: Vec<(String, String)> = Vec::new();
     for (client, folders) in &bindings {
         for (folder, profile) in folders {
+            let root = PathBuf::from(folder);
+            if !roots.contains(&root) {
+                roots.push(root);
+            }
             if capture_allowed(&consent, client, folder)
                 && !targets.iter().any(|(f, _)| f == folder)
             {
@@ -326,37 +645,41 @@ pub async fn index_build_dirs() -> Vec<String> {
             }
         }
     }
+    let scratch = crate::disk::scratch_dirs(&std::env::temp_dir());
+    let found = tokio::task::spawn_blocking(move || crate::disk::scan(&roots, &scratch))
+        .await
+        .unwrap_or_default();
+    crate::disk::save_scan(&found, crate::inbox::now());
+    let mut out = vec![format!(
+        "measured {} build, package or scratch folder(s) on this computer ({})",
+        found.len(),
+        crate::disk::human(found.iter().map(|f| f.size).sum())
+    )];
     let http = match reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .build()
     {
         Ok(h) => h,
-        Err(_) => return vec![],
+        Err(_) => return out,
     };
     let host = crate::index::host();
-    let mut out = Vec::new();
     for (folder, name) in targets {
+        let mine: Vec<&crate::disk::Found> = found
+            .iter()
+            .filter(|f| f.kind != "scratch" && crate::capture::within(&f.path, &folder))
+            .collect();
+        if mine.is_empty() {
+            continue;
+        }
         let Ok(profile) = load_profile(&name) else {
             continue;
         };
-        let root = PathBuf::from(&folder);
-        let found = tokio::task::spawn_blocking(move || {
-            crate::disk::find_build_dirs(&root, 6)
-                .into_iter()
-                .map(|(p, k, purpose)| {
-                    let (size, _, _) = crate::disk::size_of(&p, 3_000_000);
-                    (p, k, purpose, size)
-                })
-                .collect::<Vec<_>>()
-        })
-        .await
-        .unwrap_or_default();
         let (mut ok, mut total) = (0, 0u64);
-        for (path, kind, purpose, size) in &found {
-            let (abs, worktree, branch) = crate::index::locate(&path.display().to_string());
+        for f in &mine {
+            let (abs, worktree, branch) = crate::index::locate(&f.path);
             let body = serde_json::json!({
-                "path": abs, "host": host, "worktree": worktree, "branch": branch, "purpose": purpose,
-                "keep_days": 7, "kind": kind, "size_bytes": size, "session": "aidrive watch", "refresh": true,
+                "path": abs, "host": host, "worktree": worktree, "branch": branch, "purpose": f.purpose,
+                "keep_days": 7, "kind": f.kind, "size_bytes": f.size, "session": "aidrive watch", "refresh": true,
             });
             let sent = http
                 .post(format!(
@@ -369,17 +692,15 @@ pub async fn index_build_dirs() -> Vec<String> {
                 .await;
             if sent.is_ok_and(|r| r.status().is_success()) {
                 ok += 1;
-                total += size;
+                total += f.size;
             }
         }
-        if !found.is_empty() {
-            out.push(format!(
-                "indexed {ok}/{} build or package folder(s) under {folder} ({}) into \"{}\"",
-                found.len(),
-                crate::disk::human(total),
-                profile.workspace_name
-            ));
-        }
+        out.push(format!(
+            "indexed {ok}/{} build or package folder(s) under {folder} ({}) into \"{}\"",
+            mine.len(),
+            crate::disk::human(total),
+            profile.workspace_name
+        ));
     }
     out
 }
@@ -496,7 +817,7 @@ fn linux_autostart(exe: Option<&std::path::Path>) -> String {
         .join("aidrive-watch.service");
     let desktop = config.join("autostart").join("aidrive-watch.desktop");
     let systemctl = |args: &[&str]| {
-        std::process::Command::new("systemctl")
+        crate::console::command("systemctl")
             .arg("--user")
             .args(args)
             .stdin(std::process::Stdio::null())
@@ -543,14 +864,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn transient_retry_delay_doubles_and_caps_at_one_hour() {
+        let delays: Vec<_> = (1..=9).map(backoff).collect();
+        assert_eq!(delays, [60, 120, 240, 480, 960, 1920, 3600, 3600, 3600]);
+        assert_eq!(backoff(u32::MAX), 3600);
+    }
+
+    #[test]
     fn watcher_port_is_per_profile_and_in_range() {
-        let a = port_for("C:\\Users\\USER\\AppData\\Roaming\\AIDrive\\profiles");
-        let b = port_for("C:\\Users\\USER\\AppData\\Roaming\\AIDrive\\profiles-other");
+        let a = port_for("D:\\Profiles\\alice\\AIDrive\\profiles");
+        let b = port_for("D:\\Profiles\\bob\\AIDrive\\profiles");
         assert!((47000..49000).contains(&a) && (47000..49000).contains(&b));
         assert_ne!(a, b);
         assert_eq!(
             a,
-            port_for("c:\\users\\USER\\appdata\\roaming\\aidrive\\profiles"),
+            port_for("d:\\profiles\\ALICE\\aidrive\\profiles"),
             "case-insensitive"
         );
     }

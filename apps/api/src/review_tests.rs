@@ -20,11 +20,16 @@ async fn review_by_exception_flow_against_live_database() {
     let owner = &cookies[0];
     let (status, _, _) = call(&state, "POST", "/workspaces", Some(owner), Some(r#"{"name":"Bad","review":"lenient"}"#)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    let (_, body, _) = call(&state, "POST", "/workspaces", Some(owner), Some(r#"{"name":"Review"}"#)).await;
+    let (_, body, _) = call(&state, "POST", "/workspaces", Some(owner), Some(r#"{"name":"Default"}"#)).await;
+    let default_ws = json_field(&body, "id");
+    let (_, body, _) = call(&state, "GET", &format!("/workspaces/{default_ws}/review"), Some(owner), None).await;
+    let review: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(review["mode"], "strict", "new spaces start in strict review");
+    let (_, body, _) = call(&state, "POST", "/workspaces", Some(owner), Some(r#"{"name":"Review","review":"exceptions"}"#)).await;
     let ws = json_field(&body, "id");
     let (_, body, _) = call(&state, "GET", &format!("/workspaces/{ws}/review"), Some(owner), None).await;
     let review: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(review["mode"], "exceptions", "new spaces review by exception");
+    assert_eq!(review["mode"], "exceptions", "review by exception is opt-in");
     let payload = format!(r#"{{"request_id":"{}","name":"claude","scope":"files:write"}}"#, request_uuid(201));
     let (_, body, _) = call(&state, "POST", &format!("/workspaces/{ws}/agents"), Some(owner), Some(&payload)).await;
     let token = serde_json::from_str::<serde_json::Value>(&body).unwrap()["token"].as_str().unwrap().to_owned();

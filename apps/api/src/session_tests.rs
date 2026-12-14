@@ -20,10 +20,12 @@ async fn session_memory_flow_against_live_database() {
     let (_, body, _) = call(&state, "POST", "/workspaces", Some(&cookies[0]), Some(r#"{"name":"Memory"}"#)).await;
     let ws = json_field(&body, "id");
     let mut tokens = Vec::new();
-    for (n, scope) in [(81, "files:write"), (82, "files:read")] {
+    let mut grants = Vec::new();
+    for (n, scope) in [(81, "files:write"), (82, "files:read"), (83, "files:write")] {
         let payload = format!(r#"{{"request_id":"{}","name":"agent {n}","scope":"{scope}"}}"#, request_uuid(n));
         let (_, body, _) = call(&state, "POST", &format!("/workspaces/{ws}/agents"), Some(&cookies[0]), Some(&payload)).await;
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        grants.push(body["grant"]["id"].as_str().unwrap().to_owned());
         tokens.push(body["token"].as_str().unwrap().to_owned());
     }
     let (writer, reader) = (&tokens[0], &tokens[1]);
@@ -36,6 +38,20 @@ async fn session_memory_flow_against_live_database() {
     let (_, again) = agent_send(&state, "POST", &base, writer, Some(session.into())).await;
     assert_eq!(again["session_id"], sid.as_str(), "re-capture reuses the session");
 
+    let probe = format!("{base}/capture-authorization?session={sid}");
+    let (status, allowed) = agent_send(&state, "GET", &probe, writer, None).await;
+    assert_eq!((status, allowed.as_bool()), (StatusCode::OK, Some(false)));
+    let authorization = format!("/workspaces/{ws}/sessions/{sid}/recapture-authorization");
+    let grant = serde_json::json!({"agent_id": grants[0]}).to_string();
+    let (status, _, _) = call(&state, "POST", &authorization, Some(&cookies[0]), Some(&grant)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    for (token, expected) in [(writer, true), (&tokens[2], false)] {
+        let (status, allowed) = agent_send(&state, "GET", &probe, token, None).await;
+        assert_eq!((status, allowed.as_bool()), (StatusCode::OK, Some(expected)));
+    }
+    let (status, _) = agent_send(&state, "GET", &probe, reader, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
     let events = r#"{"complete":true,"events":[
       {"key":"u1","ordinal":0,"role":"user","at":"2026-11-19T10:00:00Z","text":"Which pricing model did we reject and why?"},
       {"key":"a1","ordinal":1,"role":"assistant","at":"2026-11-19T10:01:00Z","text":"We rejected per-seat pricing because solo founders are the pilot audience."},
@@ -44,6 +60,26 @@ async fn session_memory_flow_against_live_database() {
     assert_eq!((status, added["inserted"].as_i64()), (StatusCode::OK, Some(3)));
     let (_, added) = agent_send(&state, "POST", &format!("{base}/{sid}/events"), writer, Some(events.into())).await;
     assert_eq!(added["inserted"], 0, "replaying a batch inserts nothing");
+
+    {
+        use crate::sessions::{ADJACENT_ANSWERS, HitRow, planned_search_sql};
+        let old = planned_search_sql("answers AS (SELECT a.session_id, a.ordinal, a.role, a.at, a.body, k.coverage, (k.rank * 0.999)::real AS rank \
+                             FROM kept k JOIN session_events a ON a.workspace_id = $1::uuid AND a.session_id = k.session_id \
+                                  AND a.ordinal = k.ordinal + 1 \
+                             WHERE k.role = 'user' AND a.role = 'assistant')");
+        let new = planned_search_sql(ADJACENT_ANSWERS);
+        let mut tx = crate::files::access(&state, &crate::files::Principal::Agent(reader.clone()), &ws, false).await.unwrap();
+        for (query, limit, expected) in [("model", 30_i64, 2), ("pricing", 30, 3), ("pricing", 1, 1), ("absent", 30, 0)] {
+            let terms = crate::search::planned(query).unwrap();
+            let mut results = Vec::new();
+            for sql in [&old, &new] {
+                let rows: Vec<HitRow> = sqlx::query_as(sql).bind(&ws).bind(&terms).bind(limit).fetch_all(&mut *tx).await.unwrap();
+                results.push(rows);
+            }
+            assert_eq!(results[0].len(), expected, "{query}");
+            assert_eq!(results[0], results[1], "complete ordered rows for {query} limit {limit}");
+        }
+    }
 
     let (status, hits) = agent_send(&state, "GET", &format!("{base}/search?q=per-seat%20pricing"), reader, None).await;
     assert_eq!(status, StatusCode::OK);
@@ -235,4 +271,90 @@ async fn session_transcript_segments_against_live_database() {
         assert!(events.iter().all(|event| event["ordinal"] == ordinal));
     }
     println!("PASS transcript segments: chronological HTTP pagination across restarted ordinals, stable keys, timestamp ties, NULLS LAST, stored ordinals unchanged");
+}
+
+#[tokio::test]
+#[ignore = "scripts/api-check.sh supplies a private PostgreSQL instance"]
+async fn session_move_against_live_database() {
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("AIDRIVE_LIVE_TEST_URL").unwrap())
+        .await
+        .unwrap();
+    let state = AppState {
+        db: Some(db.clone()),
+        web_origin: "http://localhost:3000".into(),
+        allow_signup: true,
+    };
+    let mut cookies = Vec::new();
+    for email in ["move-owner@live.test", "move-outsider@live.test"] {
+        let creds = format!(r#"{{"email":"{email}","password":"correct horse battery staple"}}"#);
+        let (_, _, cookie) = call(&state, "POST", "/auth/register", None, Some(&creds)).await;
+        cookies.push(cookie.unwrap());
+    }
+    let (owner, outsider) = (&cookies[0], &cookies[1]);
+    let mut spaces = Vec::new();
+    for (cookie, name) in [(owner, "Unsorted"), (owner, "Project"), (outsider, "Theirs")] {
+        let (_, body, _) = call(&state, "POST", "/workspaces", Some(cookie), Some(&format!(r#"{{"name":"{name}"}}"#))).await;
+        spaces.push(json_field(&body, "id"));
+    }
+    let (unsorted, project, theirs) = (&spaces[0], &spaces[1], &spaces[2]);
+    let mut tokens = Vec::new();
+    for (n, ws) in [(91, unsorted), (92, project)] {
+        let payload = format!(r#"{{"request_id":"{}","name":"agent {n}","scope":"files:write"}}"#, request_uuid(n));
+        let (_, body, _) = call(&state, "POST", &format!("/workspaces/{ws}/agents"), Some(owner), Some(&payload)).await;
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        tokens.push(body["token"].as_str().unwrap().to_owned());
+    }
+    let capture = |ws: &String, token: &String, external: &str, keys: &[&str]| {
+        let (ws, token, external) = (ws.clone(), token.clone(), external.to_owned());
+        let events: Vec<String> = keys
+            .iter()
+            .enumerate()
+            .map(|(i, k)| format!(r#"{{"key":"{k}","ordinal":{i},"role":"user","text":"moved words {k}"}}"#))
+            .collect();
+        let state = &state;
+        async move {
+            let base = format!("/agent/workspaces/{ws}/sessions");
+            let session = format!(r#"{{"client":"codex","external_id":"{external}","label":"tool · c:/other/tool","origin":"import","started_at":"2026-12-01T10:00:00Z","ended_at":"2026-12-01T11:00:00Z"}}"#);
+            let (_, created) = agent_send(state, "POST", &base, &token, Some(session)).await;
+            let sid = created["session_id"].as_str().unwrap().to_owned();
+            let body = format!(r#"{{"complete":true,"events":[{}]}}"#, events.join(","));
+            let (status, _) = agent_send(state, "POST", &format!("{base}/{sid}/events"), &token, Some(body)).await;
+            assert_eq!(status, StatusCode::OK);
+            sid
+        }
+    };
+    let a = capture(unsorted, &tokens[0], "only-in-unsorted", &["u1", "u2", "u3"]).await;
+    let b = capture(unsorted, &tokens[0], "in-both", &["u1", "u2"]).await;
+    let _b_there = capture(project, &tokens[1], "in-both", &["u2", "u9"]).await;
+    let move_to = |from: &String, sid: &String, to: &String| (format!("/workspaces/{from}/sessions/{sid}/move"), format!(r#"{{"to":"{to}"}}"#));
+
+    // Only the owner of both spaces may move, and only between spaces they own.
+    let (path, body) = move_to(unsorted, &a, project);
+    let (status, _, _) = call(&state, "POST", &path, Some(outsider), Some(&body)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "an outsider cannot move a session");
+    let (path, body) = move_to(unsorted, &a, theirs);
+    let (status, _, _) = call(&state, "POST", &path, Some(owner), Some(&body)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "not into a space the owner does not own");
+
+    let (path, body) = move_to(unsorted, &a, project);
+    let (status, moved, _) = call(&state, "POST", &path, Some(owner), Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    let (path, body) = move_to(unsorted, &b, project);
+    let (status, merged, _) = call(&state, "POST", &path, Some(owner), Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{merged}");
+
+    let (_, left, _) = call(&state, "GET", &format!("/workspaces/{unsorted}/sessions"), Some(owner), None).await;
+    let left: serde_json::Value = serde_json::from_str(&left).unwrap();
+    assert_eq!(left.as_array().unwrap().len(), 0, "both left Unsorted: {left}");
+    let (_, there, _) = call(&state, "GET", &format!("/workspaces/{project}/sessions"), Some(owner), None).await;
+    let there: serde_json::Value = serde_json::from_str(&there).unwrap();
+    assert_eq!(there.as_array().unwrap().len(), 2, "one moved, one merged: {there}");
+    // The moved session keeps u1-u3; the merged one holds u1, u2 and u9 (u2 once).
+    let counts: Vec<i64> = there.as_array().unwrap().iter().map(|s| s["event_count"].as_i64().unwrap()).collect();
+    assert_eq!(counts, vec![3, 3], "{there}");
+    let (_, hits, _) = call(&state, "GET", &format!("/workspaces/{project}/sessions/search?q=moved%20words%20u3"), Some(owner), None).await;
+    assert!(hits.contains("u3"), "search follows the moved session: {hits}");
+    println!("PASS session move: owner of both spaces only, move and merge, search follows");
 }

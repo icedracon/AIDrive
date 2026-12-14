@@ -209,7 +209,20 @@ struct SessionBody {
     user: SessionUser,
 }
 
-async fn hash_password(password: String) -> Result<String, ApiError> {
+pub fn check_new_password(email: &str, password: &str) -> Result<(), ApiError> {
+    check_password(email, password).map_err(|problem| {
+        ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            match problem {
+                PasswordProblem::TooShort => "password_too_short",
+                PasswordProblem::TooLong => "password_too_long",
+                PasswordProblem::Blocklisted => "password_blocklisted",
+            },
+        )
+    })
+}
+
+pub async fn hash_password(password: String) -> Result<String, ApiError> {
     tokio::task::spawn_blocking(move || {
         argon2()
             .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng))
@@ -267,27 +280,7 @@ async fn register(
     if !state.allow_signup {
         return Err(ApiError(StatusCode::FORBIDDEN, "signup_disabled"));
     }
-    match check_password(&body.email, &body.password) {
-        Err(PasswordProblem::TooShort) => {
-            return Err(ApiError(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "password_too_short",
-            ));
-        }
-        Err(PasswordProblem::TooLong) => {
-            return Err(ApiError(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "password_too_long",
-            ));
-        }
-        Err(PasswordProblem::Blocklisted) => {
-            return Err(ApiError(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "password_blocklisted",
-            ));
-        }
-        Ok(()) => {}
-    }
+    check_new_password(&body.email, &body.password)?;
     let db = pool(&state)?;
     let hash = hash_password(body.password).await?;
     let user: String = sqlx::query_scalar("SELECT app.register_user($1, $2)::text")
@@ -365,8 +358,21 @@ async fn session(
     Ok(Json(SessionBody { user }))
 }
 
+#[derive(Serialize)]
+struct AuthConfig {
+    signup: bool,
+}
+
+// Public: lets the sign-in page offer account creation only when it works.
+async fn config(State(state): State<AppState>) -> Json<AuthConfig> {
+    Json(AuthConfig {
+        signup: state.allow_signup,
+    })
+}
+
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/auth/config", get(config))
         .route("/auth/register", post(register))
         .route("/auth/login", post(login))
         .route("/auth/logout", post(logout))

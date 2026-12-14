@@ -161,7 +161,7 @@ async fn files_flow_against_live_database() {
             StatusCode::UNPROCESSABLE_ENTITY
         );
     }
-    assert_eq!(file_call(&state,"POST",&endpoint,&cookies[0],Some(json!({"request_id":file_request(2),"name":"large.txt","content":"ա".repeat(131073)}))).await.0,StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(file_call(&state,"POST",&endpoint,&cookies[0],Some(json!({"request_id":file_request(2),"name":"large.txt","content":"ա".repeat(2097153)}))).await.0,StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(
         file_call(
             &state,
@@ -228,7 +228,7 @@ async fn files_flow_against_live_database() {
     let b = spawn_write(payload_b.clone());
     tokio::time::timeout(Duration::from_secs(8),async {
         loop {
-            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM pg_stat_activity WHERE usename='aidrive_app' AND wait_event_type='Lock' AND query LIKE '%app.write_text_file%'").fetch_one(&admin).await.unwrap();
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM pg_stat_activity WHERE usename='aidrive_app' AND wait_event_type='Lock' AND query LIKE '%app.write_file(%'").fetch_one(&admin).await.unwrap();
             if count >= 2 { break; }
             assert!(!a.is_finished() && !b.is_finished());
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -378,6 +378,28 @@ async fn files_flow_against_live_database() {
     assert_eq!(edited["actor_id"], users[2]);
     assert_eq!(edited["created_by"], users[0]);
     assert_eq!(edited["revision"], 5);
+    // 0031: a 4 MiB file passes the request limit and the database check;
+    // one byte more is refused before it reaches the database.
+    let big = "\"".repeat(4 * 1024 * 1024);
+    let (status, stored) = file_call(
+        &state,
+        "POST",
+        &endpoint,
+        &cookies[0],
+        Some(json!({"request_id":"60000000-0000-4000-8000-0000000000b1","name":"big.md","content":big})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{}", stored["error"]);
+    assert_eq!(stored["content"].as_str().map(str::len), Some(4 * 1024 * 1024));
+    let (status, refused) = file_call(
+        &state,
+        "POST",
+        &endpoint,
+        &cookies[0],
+        Some(json!({"request_id":"60000000-0000-4000-8000-0000000000b2","name":"too-big.md","content":format!("{big}a")})),
+    )
+    .await;
+    assert_eq!((status, refused["error"].as_str()), (StatusCode::PAYLOAD_TOO_LARGE, Some("file_too_large")));
     let fixture = std::path::PathBuf::from(std::env::var("AIDRIVE_TEST_CLUSTER").unwrap());
     assert!(fixture.join(".aidrive-private").is_file());
     std::fs::write(

@@ -5,28 +5,19 @@
 // it is edited as text: only the `aidrive` entry changes, everything else
 // stays byte for byte, and the old file is backed up first.
 //
-// Config shape (checked 2026-11-25): OpenCode 2.x documents
-// `mcp.servers.<name> = {type: "local", command: [...], environment, disabled}`
-// (https://opencode.ai/docs/mcp-servers/); 1.x reads `mcp.<name>` with
-// `enabled` and rejects `mcp.servers` ("Invalid input mcp.servers", observed
-// with opencode-cli 1.3.17). The layout follows the newest OpenCode found on
-// this computer.
+// Config shape: `mcp.aidrive = {type: "local", command: [...], environment,
+// enabled: true}`, which OpenCode 1.3.17 and 2.4.1 both accept (checked live
+// 2026-12-04); 1.x rejects the `mcp.servers.<name>` shape that 2.x documents,
+// so that shape is never written, and an `aidrive` entry left there by an
+// earlier version is moved to the flat one.
 
+use crate::connect::Outside;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 pub const ENTRY: &str = "aidrive";
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Layout {
-    /// OpenCode 1.x: `mcp.aidrive = {type, command, enabled}`.
-    V1,
-    /// OpenCode 2.x: `mcp.servers.aidrive = {type, command}`.
-    V2,
-}
 
 fn home() -> PathBuf {
     std::env::var_os("USERPROFILE")
@@ -56,89 +47,16 @@ pub fn config_path() -> PathBuf {
     dir.join("opencode.jsonc")
 }
 
-fn parse_version(text: &str) -> Option<(u32, u32, u32)> {
-    let start = text.find(|c: char| c.is_ascii_digit())?;
-    let mut parts = text[start..]
-        .split(|c: char| !c.is_ascii_digit() && c != '.')
-        .next()?
-        .split('.')
-        .map(|p| p.parse::<u32>().ok());
-    Some((
-        parts.next()??,
-        parts.next().flatten()?,
-        parts.next().flatten().unwrap_or(0),
-    ))
-}
-
-fn run_version(program: &Path) -> Option<(u32, u32, u32)> {
-    let out = Command::new(program).arg("--version").output().ok()?;
-    out.status
-        .success()
-        .then(|| parse_version(&String::from_utf8_lossy(&out.stdout)))
-        .flatten()
-}
-
-/// Versions of OpenCode installed here: the desktop app's bundled CLIs
-/// (`%APPDATA%\ai.opencode.desktop\cli\<version>-<arch>`), the standalone
-/// Windows install and `opencode` on PATH.
-fn installed_versions() -> Vec<(u32, u32, u32)> {
-    let mut found = Vec::new();
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        let cli = PathBuf::from(appdata)
-            .join("ai.opencode.desktop")
-            .join("cli");
-        if let Ok(entries) = fs::read_dir(cli) {
-            found.extend(
-                entries
-                    .flatten()
-                    .filter(|e| e.path().join("opencode-cli.exe").is_file())
-                    .filter_map(|e| parse_version(&e.file_name().to_string_lossy())),
-            );
-        }
+pub fn entry(launch: &Outside) -> serde_json::Value {
+    let mut entry = serde_json::json!({
+        "type": "local",
+        "command": [launch.exe.display().to_string(), "serve", "--profile", "opencode"],
+        "enabled": true,
+    });
+    if let Some(appdata) = &launch.appdata {
+        entry["environment"] = serde_json::json!({ "APPDATA": appdata.display().to_string() });
     }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        let exe = PathBuf::from(local)
-            .join("opencode")
-            .join("opencode-cli.exe");
-        if exe.is_file() {
-            found.extend(run_version(&exe));
-        }
-    }
-    let on_path = if cfg!(windows) {
-        Command::new("cmd")
-            .args(["/C", "opencode", "--version"])
-            .output()
-    } else {
-        Command::new("opencode").arg("--version").output()
-    };
-    if let Ok(out) = on_path
-        && out.status.success()
-    {
-        found.extend(parse_version(&String::from_utf8_lossy(&out.stdout)));
-    }
-    found
-}
-
-/// The newest installed OpenCode decides; with none found, the shape already
-/// in the file decides, and a new file gets the current (2.x) shape.
-pub fn choose_layout(versions: &[(u32, u32, u32)], existing: &str) -> Layout {
-    match versions.iter().max() {
-        Some(v) if v.0 >= 2 => Layout::V2,
-        Some(_) => Layout::V1,
-        None => match lookup(existing, &["mcp", "servers"]) {
-            Ok(Some(_)) => Layout::V2,
-            _ if matches!(lookup(existing, &["mcp", ENTRY]), Ok(Some(_))) => Layout::V1,
-            _ => Layout::V2,
-        },
-    }
-}
-
-pub fn entry(exe: &str, layout: Layout) -> serde_json::Value {
-    let command = serde_json::json!([exe, "serve", "--profile", "opencode"]);
-    match layout {
-        Layout::V1 => serde_json::json!({"type": "local", "command": command, "enabled": true}),
-        Layout::V2 => serde_json::json!({"type": "local", "command": command}),
-    }
+    entry
 }
 
 // ---------- JSONC as text ----------
@@ -259,7 +177,7 @@ fn members(text: &str, open: usize) -> Result<(Vec<Member>, usize), String> {
     }
 }
 
-fn root(text: &str) -> Result<usize, String> {
+pub(crate) fn root(text: &str) -> Result<usize, String> {
     let i = skip_ws(text.as_bytes(), 0);
     (text.as_bytes().get(i) == Some(&b'{'))
         .then_some(i)
@@ -267,7 +185,7 @@ fn root(text: &str) -> Result<usize, String> {
 }
 
 /// Where the object at `path` opens, if every step exists and is an object.
-fn lookup(text: &str, path: &[&str]) -> Result<Option<usize>, String> {
+pub(crate) fn lookup(text: &str, path: &[&str]) -> Result<Option<usize>, String> {
     let mut open = root(text)?;
     for key in path {
         let (ms, _) = members(text, open)?;
@@ -294,7 +212,7 @@ fn render(value: &serde_json::Value, indent: &str) -> String {
 
 /// Sets `key` in the object opening at `open` to `value`, replacing only the
 /// old value or appending one member after the last.
-fn set_member(
+pub(crate) fn set_member(
     text: &str,
     open: usize,
     key: &str,
@@ -397,58 +315,36 @@ pub fn parse_jsonc(text: &str) -> Result<serde_json::Value, String> {
     serde_json::from_str(&strip_jsonc(text)).map_err(|e| format!("not valid JSONC: {e}"))
 }
 
-/// The config text with the AIDrive entry set for `layout` and any entry of
-/// the other layout removed (OpenCode 1.x rejects `mcp.servers`, and 2.x would
-/// keep a stale `mcp.aidrive` beside the real one).
-pub fn merge(text: &str, value: &serde_json::Value, layout: Layout) -> Result<String, String> {
+/// The config text with `mcp.aidrive` set to `value`, and an `aidrive`
+/// entry under `mcp.servers` (written by earlier versions for OpenCode 2.x)
+/// removed, along with `mcp.servers` itself when nothing else is in it.
+pub fn merge(text: &str, value: &serde_json::Value) -> Result<String, String> {
     let text = if text.trim().is_empty() {
-        "{\n  \"$schema\": \"https://opencode.ai/config.json\"\n}\n".to_owned()
+        "{
+  \"$schema\": \"https://opencode.ai/config.json\"
+}
+"
+        .to_owned()
     } else {
         text.to_owned()
     };
     parse_jsonc(&text)?;
     let mut text = text;
-    let wrap = |key: &str, v: serde_json::Value| serde_json::json!({ key: v });
-    let mcp = match lookup(&text, &["mcp"])? {
-        Some(o) => o,
-        None => {
-            text = set_member(&text, root(&text)?, "mcp", &serde_json::json!({}))?;
-            lookup(&text, &["mcp"])?.unwrap()
+    if lookup(&text, &["mcp"])?.is_none() {
+        text = set_member(&text, root(&text)?, "mcp", &serde_json::json!({}))?;
+    }
+    if let Some(servers) = lookup(&text, &["mcp", "servers"])? {
+        if members(&text, servers)?.0.iter().any(|m| m.key == ENTRY) {
+            text = remove_member(&text, servers, ENTRY)?;
         }
-    };
-    match layout {
-        Layout::V1 => {
-            if let Some(servers) = lookup(&text, &["mcp", "servers"])? {
-                text = remove_member(&text, servers, ENTRY)?;
-                let servers = lookup(&text, &["mcp", "servers"])?.unwrap();
-                if members(&text, servers)?.0.is_empty() {
-                    text = remove_member(&text, lookup(&text, &["mcp"])?.unwrap(), "servers")?;
-                }
-            }
-            let mcp = lookup(&text, &["mcp"])?.unwrap();
-            text = set_member(&text, mcp, ENTRY, value)?;
-        }
-        Layout::V2 => {
-            if members(&text, mcp)?.0.iter().any(|m| m.key == ENTRY) {
-                text = remove_member(&text, mcp, ENTRY)?;
-            }
-            text = match lookup(&text, &["mcp", "servers"])? {
-                Some(servers) => set_member(&text, servers, ENTRY, value)?,
-                None => set_member(
-                    &text,
-                    lookup(&text, &["mcp"])?.unwrap(),
-                    "servers",
-                    &wrap(ENTRY, value.clone()),
-                )?,
-            };
+        let servers = lookup(&text, &["mcp", "servers"])?.unwrap();
+        if members(&text, servers)?.0.is_empty() {
+            text = remove_member(&text, lookup(&text, &["mcp"])?.unwrap(), "servers")?;
         }
     }
+    text = set_member(&text, lookup(&text, &["mcp"])?.unwrap(), ENTRY, value)?;
     let check = parse_jsonc(&text)?;
-    let at = match layout {
-        Layout::V1 => &check["mcp"][ENTRY],
-        Layout::V2 => &check["mcp"]["servers"][ENTRY],
-    };
-    if at != value {
+    if &check["mcp"][ENTRY] != value {
         return Err("the merged config did not come out as expected; not changed".into());
     }
     Ok(text)
@@ -481,28 +377,26 @@ pub fn outside_path(exe: &Path, local_appdata: &Path) -> PathBuf {
 
 /// Writes the AIDrive entry into OpenCode's global config, backing the old
 /// file up beside it. Returns a line saying what was done.
-pub fn register(exe: &str) -> Result<String, String> {
-    let outside = match std::env::var_os("LOCALAPPDATA") {
-        Some(local) => outside_path(Path::new(exe), Path::new(&local)),
-        None => PathBuf::from(exe),
-    };
-    let exe = outside.display().to_string();
-    let exe = exe.as_str();
+pub fn register(launch: &Outside) -> Result<String, String> {
     let path = config_path();
     let original = match fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
     };
-    let layout = choose_layout(&installed_versions(), &original);
-    let merged = merge(&original, &entry(exe, layout), layout)
+    let merged = merge(&original, &entry(launch))
         .map_err(|e| format!("{}: {e}; not changed", path.display()))?;
-    let shape = match layout {
-        Layout::V1 => "mcp.aidrive (OpenCode 1.x)",
-        Layout::V2 => "mcp.servers.aidrive (OpenCode 2.x)",
-    };
+    let note = launch
+        .note()
+        .map(|n| {
+            format!(
+                "
+  ({n})"
+            )
+        })
+        .unwrap_or_default();
     if merged == original {
-        return Ok(format!("{} already has {shape}", path.display()));
+        return Ok(format!("{} already has mcp.aidrive{note}", path.display()));
     }
     fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
     if !original.is_empty() {
@@ -520,7 +414,7 @@ pub fn register(exe: &str) -> Result<String, String> {
     fs::write(&tmp, &merged).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
     fs::rename(&tmp, &path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     Ok(format!(
-        "wrote {shape} into {} (previous file backed up beside it)",
+        "wrote mcp.aidrive into {} (previous file backed up beside it){note}",
         path.display()
     ))
 }
@@ -543,12 +437,15 @@ mod tests {
 "#;
 
     fn exe() -> serde_json::Value {
-        entry(r"C:\bin\aidrive-mcp-server.exe", Layout::V2)
+        entry(&Outside {
+            exe: PathBuf::from(r"C:\bin\aidrive-mcp-server.exe"),
+            appdata: None,
+        })
     }
 
     #[test]
-    fn merge_adds_the_entry_and_keeps_comments_and_other_keys() {
-        let out = merge(OWNER, &exe(), Layout::V2).unwrap();
+    fn merge_adds_the_flat_entry_and_keeps_comments_and_other_keys() {
+        let out = merge(OWNER, &exe()).unwrap();
         for kept in [
             "// my providers, keep them",
             "/* inline */",
@@ -558,37 +455,42 @@ mod tests {
             assert!(out.contains(kept), "{kept} lost:\n{out}");
         }
         let v = parse_jsonc(&out).unwrap();
-        assert_eq!(v["mcp"]["servers"]["aidrive"], exe());
+        assert_eq!(v["mcp"]["aidrive"], exe());
+        assert_eq!(v["mcp"]["aidrive"]["enabled"], true);
+        assert_eq!(v["mcp"]["aidrive"]["command"][3], "opencode");
+        assert!(v["mcp"]["aidrive"].get("environment").is_none());
+        assert!(v["mcp"].get("servers").is_none());
         assert_eq!(
             v["provider"]["localai"]["options"]["baseURL"],
             "http://localhost:20128/v1"
         );
-        assert_eq!(merge(&out, &exe(), Layout::V2).unwrap(), out, "idempotent");
+        assert_eq!(merge(&out, &exe()).unwrap(), out, "idempotent");
     }
 
     #[test]
-    fn merge_replaces_a_stale_entry_without_touching_other_servers() {
+    fn an_entry_under_servers_moves_to_the_flat_shape_and_other_servers_stay() {
         let text = r#"{
   "mcp": {
     "servers": {
       "github": { "type": "remote", "url": "https://x" },
       "aidrive": {
         "type": "local",
-        "command": ["old.exe", "serve", "--profile", "codex-bytetoflag"]
+        "command": ["old.exe", "serve", "--profile", "codex-sideproject"]
       }
     }
   },
   "provider": {}
 }"#;
-        let out = merge(text, &exe(), Layout::V2).unwrap();
+        let out = merge(text, &exe()).unwrap();
         let v = parse_jsonc(&out).unwrap();
-        assert_eq!(v["mcp"]["servers"]["aidrive"]["command"][3], "opencode");
+        assert_eq!(v["mcp"]["aidrive"], exe());
+        assert!(v["mcp"]["servers"].get("aidrive").is_none(), "{out}");
         assert_eq!(v["mcp"]["servers"]["github"]["url"], "https://x");
-        assert!(!out.contains("codex-bytetoflag"));
+        assert!(!out.contains("codex-sideproject"));
     }
 
     #[test]
-    fn opencode_1x_gets_the_old_shape_and_loses_the_rejected_servers_key() {
+    fn an_emptied_servers_key_is_removed_because_opencode_1x_rejects_it() {
         let text = r#"{
   "mcp": {
     "servers": {
@@ -597,31 +499,49 @@ mod tests {
   },
   "provider": { "a": {} }
 }"#;
-        let v1 = entry("C:/b/a.exe", Layout::V1);
-        let out = merge(text, &v1, Layout::V1).unwrap();
+        let out = merge(text, &exe()).unwrap();
         let v = parse_jsonc(&out).unwrap();
-        assert_eq!(v["mcp"]["aidrive"], v1);
-        assert_eq!(v["mcp"]["aidrive"]["enabled"], true);
+        assert_eq!(v["mcp"]["aidrive"], exe());
         assert!(v["mcp"].get("servers").is_none(), "{out}");
         assert!(v["provider"]["a"].is_object());
-        let back = merge(&out, &exe(), Layout::V2).unwrap();
-        let v = parse_jsonc(&back).unwrap();
-        assert!(v["mcp"].get("aidrive").is_none(), "{back}");
-        assert_eq!(v["mcp"]["servers"]["aidrive"], exe());
+    }
+
+    #[test]
+    fn a_stale_flat_entry_is_replaced() {
+        let text = r#"{ "mcp": { "aidrive": { "type": "local", "command": ["old.exe"], "enabled": false } } }"#;
+        let v = parse_jsonc(&merge(text, &exe()).unwrap()).unwrap();
+        assert_eq!(v["mcp"]["aidrive"], exe());
+    }
+
+    #[test]
+    fn a_packaged_launch_carries_its_appdata() {
+        let launch = Outside {
+            exe: PathBuf::from(
+                r"C:\L\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\AIDrive\bin\a.exe",
+            ),
+            appdata: Some(PathBuf::from(
+                r"C:\L\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming",
+            )),
+        };
+        let v = parse_jsonc(&merge("", &entry(&launch)).unwrap()).unwrap();
+        assert_eq!(
+            v["mcp"]["aidrive"]["environment"]["APPDATA"],
+            r"C:\L\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming"
+        );
+        assert_eq!(
+            v["mcp"]["aidrive"]["command"][0],
+            r"C:\L\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\AIDrive\bin\a.exe"
+        );
+        assert!(launch.note().unwrap().contains("APPDATA="));
     }
 
     #[test]
     fn merge_creates_a_config_and_refuses_broken_ones() {
-        let out = merge("", &exe(), Layout::V2).unwrap();
-        assert_eq!(
-            parse_jsonc(&out).unwrap()["mcp"]["servers"]["aidrive"],
-            exe()
-        );
-        let out = merge("{}", &exe(), Layout::V1).unwrap();
-        assert!(parse_jsonc(&out).unwrap()["mcp"]["aidrive"].is_object());
-        assert!(merge("{ \"a\": ", &exe(), Layout::V2).is_err());
-        assert!(merge("[1]", &exe(), Layout::V2).is_err());
-        assert!(merge(r#"{"mcp": 3}"#, &exe(), Layout::V2).is_err());
+        let out = merge("", &exe()).unwrap();
+        assert_eq!(parse_jsonc(&out).unwrap()["mcp"]["aidrive"], exe());
+        assert!(merge("{ \"a\": ", &exe()).is_err());
+        assert!(merge("[1]", &exe()).is_err());
+        assert!(merge(r#"{"mcp": 3}"#, &exe()).is_err());
     }
 
     #[test]
@@ -684,16 +604,5 @@ mod tests {
             .unwrap();
         assert_eq!(outside_path(&exe, &root), exe);
         let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn layout_follows_the_newest_install_then_the_file() {
-        assert_eq!(choose_layout(&[(1, 3, 17), (2, 4, 1)], "{}"), Layout::V2);
-        assert_eq!(choose_layout(&[(1, 3, 17)], "{}"), Layout::V1);
-        assert_eq!(choose_layout(&[], r#"{"mcp":{"aidrive":{}}}"#), Layout::V1);
-        assert_eq!(choose_layout(&[], "{}"), Layout::V2);
-        assert_eq!(parse_version("2.4.1-x64"), Some((2, 4, 1)));
-        assert_eq!(parse_version("opencode 1.3.17\n"), Some((1, 3, 17)));
-        assert_eq!(parse_version("local"), None);
     }
 }

@@ -1,0 +1,37 @@
+AIDrive 0.0.2
+
+English
+
+Windows Desktop: run AIDrive_0.0.2_x64-setup.exe as your normal user. Choose the assistants to connect on the welcome page. Claude Code and Codex need their CLI on PATH. If WebView2 is missing, its installer needs internet. After the first healthy start, select Open AIDrive in the tray. Desktop defaults to port 8180. Selected clients connect to Personal.
+For manual registration, start Desktop and run the shared PowerShell example below for each client you use.
+
+CLI package: keep aidrive-windows-x86_64.zip, install.cmd, install.ps1 and SHA256SUMS together. From your project folder run install.cmd by path. Linux uses the tarball, install.sh and SHA256SUMS. Use aidrive open or the address from aidrive status (default port 7480).
+
+Ask each new session for get_project_brief and check the workspace name. Create brief.md in Claude Code. Record a handoff citing its version, make any pending review decision, then ask Codex for get_latest_handoff and read that version.
+Allow the AIDrive tool calls when Codex asks. Non-interactive codex exec with approval policy "never" refuses them with "MCP tool call requires approval, but approval policy is never". Open an interactive Codex session to request the brief.
+
+Personal setup does not bind a folder or install capture hooks. For Claude Code and Codex, connect --capture installs hooks and enables capture for that project. Binding a folder with bind also enables capture there. Authorized assistants can read captured turns. OpenCode uses explicit notes and handoffs.
+
+Русский
+
+Запустите AIDrive_0.0.2_x64-setup.exe от обычного пользователя. В мастере выберите помощников. Для регистрации Claude Code и Codex нужна соответствующая команда в PATH. Если WebView2 отсутствует, для его установки нужен интернет. После первого успешного запуска выберите Open AIDrive в трее. Порт приложения по умолчанию — 8180. Выбранные помощники подключаются к пространству Personal.
+Для ручного подключения запустите приложение и выполните команды PowerShell ниже для нужных клиентов.
+
+Для установки CLI в Windows положите aidrive-windows-x86_64.zip, install.cmd, install.ps1 и SHA256SUMS в одну папку. Из папки проекта запустите install.cmd, указав путь к нему. В Linux нужны архив tar.gz, install.sh и SHA256SUMS. Откройте панель командой aidrive open. Адрес показывает aidrive status (порт по умолчанию 7480).
+
+В новой сессии каждого помощника запросите get_project_brief и проверьте имя пространства. Создайте brief.md в Claude Code и передайте задачу со ссылкой на версию. Подтвердите передачу, если требуется проверка. В Codex запросите get_latest_handoff и сверьте версию файла.
+Когда Codex запрашивает разрешение на вызов инструментов AIDrive, разрешите его. Неинтерактивный codex exec с политикой «never» отказывает с ошибкой "MCP tool call requires approval, but approval policy is never". Откройте интерактивную сессию Codex и запросите сводку там.
+
+Подключение к Personal не привязывает папки и не устанавливает обработчики записи. Для Claude Code и Codex команда connect с --capture устанавливает обработчики и включает запись проекта. Команда bind также включает запись для выбранной папки. Помощники с соответствующим доступом могут читать записи. В OpenCode используйте явные заметки и передачу задач.
+
+PowerShell (Windows Desktop)
+$install = Split-Path (Get-Process -Name AIDrive | Select-Object -First 1 -ExpandProperty Path)
+$mcp = Join-Path $install 'stack\bin\aidrive-mcp-server.exe'
+$data = Join-Path $env:LOCALAPPDATA 'io.github.icedracon.aidrive'
+$env:AIDRIVE_DATA_DIR = Join-Path $data 'api'
+if (Test-Path "$data\adopted.json") {
+    $env:AIDRIVE_DATA_DIR = (Get-Content -Raw "$data\adopted.json" | ConvertFrom-Json).api_data
+}
+$port = (Get-Content -Raw "$data\desktop.json" | ConvertFrom-Json).api_port
+& $mcp connect --client claude --space Personal --no-project --api "http://127.0.0.1:$port"
+& $mcp connect --client codex --space Personal --no-project --api "http://127.0.0.1:$port"

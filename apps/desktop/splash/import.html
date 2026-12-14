@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIDrive</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #131a17; --card: #1a221f; --line: #2c3833; --text: #f1eee6; --muted: #b9bdb6;
+    --green: #237a46; --green-hi: #2c9255; --ring: #6d7772; --error: #f0a39b;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at top, #1a2420, var(--bg) 70%); color: var(--text); }
+  header { display: flex; align-items: center; gap: 18px; padding: 18px 40px; font-size: 1.05rem; }
+  header button.back { background: none; border: 0; color: var(--text); font-size: 1.4rem; cursor: pointer; padding: 0 4px; }
+  header .divider { display: inline-block; width: 1px; height: 26px; background: #4a5550; }
+  main { display: grid; place-items: center; padding: 4px 24px 24px; }
+  .card { width: min(990px, 100%); background: color-mix(in srgb, var(--card) 92%, transparent); border: 1px solid var(--line); border-radius: 12px; padding: 32px 52px 28px; }
+  h1 { font-size: 2.1rem; font-weight: 650; margin: 0 0 22px; letter-spacing: .2px; }
+  .details { border: 1px solid #3a4641; border-radius: 8px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 1.05rem; }
+  td { padding: 9px 24px; border-top: 1px solid var(--line); }
+  tr:first-child td { border-top: 0; }
+  td:first-child { width: 36%; color: var(--text); }
+  td:last-child { font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; word-break: break-all; }
+  label.field { display: block; font-weight: 650; margin: 22px 0 10px; font-size: 1.05rem; }
+  .password { position: relative; }
+  .password input { width: 100%; padding: 12px 52px 12px 18px; font-size: 1.05rem; background: #151c19; color: var(--text); border: 1px solid #5f9a72; border-radius: 6px; outline: none; }
+  .password input:focus { border-color: #7fc394; box-shadow: 0 0 0 2px #2c925533; }
+  .password button { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--muted); cursor: pointer; padding: 6px; }
+  .hint { color: var(--muted); font-size: .92rem; margin: 8px 0 0; }
+  .check { display: flex; align-items: center; gap: 14px; margin: 18px 0 0; font-size: 1.05rem; cursor: pointer; }
+  .check input { width: 22px; height: 22px; accent-color: var(--green-hi); }
+  .note { margin: 16px 0 0; font-size: 1.02rem; }
+  .actions { display: flex; gap: 22px; margin-top: 16px; }
+  button.primary, button.secondary { font-size: 1.08rem; padding: 12px 54px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  button.primary { background: var(--green); color: #fff; border: 1px solid var(--green); }
+  button.primary:hover { background: var(--green-hi); }
+  button.primary:disabled { opacity: .55; cursor: default; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid #7b827e; font-weight: 500; }
+  .error { color: var(--error); margin: 10px 0 0; min-height: 1.2em; }
+  ol.steps { list-style: none; margin: 8px 0 0 18px; padding: 0; }
+  ol.steps li { position: relative; display: flex; align-items: center; gap: 30px; height: 73px; font-size: 1.35rem; }
+  ol.steps li::before { content: ""; position: absolute; left: 22px; top: 50%; width: 2px; height: 73px; background: #3e5a48; transform: translateY(10px); }
+  ol.steps li:last-child::before { display: none; }
+  .dot { position: relative; z-index: 1; width: 46px; height: 46px; border-radius: 50%; border: 2.5px solid var(--ring); background: var(--card); display: grid; place-items: center; flex: none; }
+  li.done .dot { background: #2a8f4f; border-color: #2a8f4f; }
+  li.done .dot::after { content: ""; width: 14px; height: 8px; border-left: 3px solid #fff; border-bottom: 3px solid #fff; transform: rotate(-45deg) translate(2px, -2px); }
+  li.active { font-weight: 650; }
+  li.active .dot { border-color: #3f5e49; border-right-color: #56d06f; animation: spin 1.1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { li.active .dot { animation: none; border-color: #56d06f; } }
+  .quiet { color: var(--muted); margin: 30px 0 0; font-size: 1.05rem; }
+  .center { text-align: center; }
+  .tick { width: 76px; height: 76px; border-radius: 50%; background: #237a46; display: grid; place-items: center; margin: 0 auto 18px; }
+  .tick::after { content: ""; width: 26px; height: 13px; border-left: 5px solid #fff; border-bottom: 5px solid #fff; transform: rotate(-45deg) translate(3px, -3px); }
+  h2 { font-size: 2rem; font-weight: 650; margin: 0; }
+  h3 { font-size: 1.85rem; font-weight: 650; margin: 14px 0 30px; }
+  .done-body { width: min(810px, 100%); margin: 0 auto; text-align: left; }
+  .done-body .label { font-weight: 650; margin-bottom: 10px; }
+  .location { border: 1px solid var(--line); border-radius: 6px; padding: 11px 22px; font-size: 1.08rem; background: #161d1a; word-break: break-all; }
+  .undo { font-size: 1.12rem; margin: 22px 0 30px; line-height: 1.45; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <button class="back" id="back" aria-label="Back" title="Back">&larr;</button>
+  <span class="divider" id="divider"></span>
+  <span>Import my existing AIDrive</span>
+</header>
+<main>
+  <section class="card" id="found" hidden>
+    <h1>Found an existing AIDrive</h1>
+    <div class="details"><table>
+      <tr><td>Database folder</td><td id="v-folder"></td></tr>
+      <tr><td>Database port</td><td id="v-port"></td></tr>
+      <tr><td>Database name</td><td id="v-name"></td></tr>
+      <tr><td>Service address</td><td id="v-address"></td></tr>
+      <tr><td>Database size</td><td id="v-size"></td></tr>
+    </table></div>
+    <div id="password-block">
+      <label class="field" for="password">Database administrator password</label>
+      <div class="password">
+        <input id="password" type="password" autocomplete="off" spellcheck="false">
+        <button id="reveal" type="button" aria-label="Show password" title="Show password">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <p class="hint">Use the password you set when you installed AIDrive.</p>
+    </div>
+    <label class="check"><input id="backup" type="checkbox" checked> Keep a backup copy before importing (recommended)</label>
+    <p class="note">Your assistants keep working: the address stays the same.</p>
+    <p class="error" id="start-error"></p>
+    <div class="actions">
+      <button class="primary" id="go">Back up and import</button>
+      <button class="secondary" id="later">Not now</button>
+    </div>
+  </section>
+
+  <section class="card" id="importing" hidden>
+    <h1>Importing</h1>
+    <ol class="steps" id="steps">
+      <li><span class="dot"></span><span>Old AIDrive stopped</span></li>
+      <li><span class="dot"></span><span id="backup-step">Backup copied</span></li>
+      <li><span class="dot"></span><span>Database started by the app</span></li>
+      <li><span class="dot"></span><span>Schema updated</span></li>
+      <li><span class="dot"></span><span>Service ready</span></li>
+    </ol>
+    <p class="quiet" id="importing-note">Do not turn off the computer</p>
+    <p class="error" id="run-error"></p>
+    <div class="actions" id="failed-actions" hidden>
+      <button class="secondary" id="retry">Back</button>
+    </div>
+  </section>
+
+  <section class="card center" id="done" hidden>
+    <div class="tick"></div>
+    <h2>Done</h2>
+    <h3>AIDrive now runs from the desktop app</h3>
+    <div class="done-body">
+      <div class="label">Backup location</div>
+      <div class="location" id="v-backup"></div>
+      <p class="undo">To undo: quit AIDrive and start your old launchers; a backup copy of your data is at the location above.</p>
+    </div>
+    <button class="primary" id="open">Open AIDrive</button>
+  </section>
+
+  <section class="card" id="none" hidden>
+    <h1>No existing AIDrive found</h1>
+    <p class="note">This computer has no other AIDrive to import.</p>
+    <div class="actions"><button class="secondary" id="close-none">Close</button></div>
+  </section>
+</main>
+<script>
+  const invoke = (cmd, args) => (window.__TAURI_INTERNALS__ || window.__TAURI__.core).invoke(cmd, args);
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => {
+    for (const s of ["found", "importing", "done", "none"]) $(s).hidden = s !== id;
+    const back = id !== "importing";
+    $("back").hidden = !back;
+    $("divider").hidden = !back;
+  };
+  const close = () => invoke("import_close");
+  let passwordKnown = false;
+  let timer = null;
+
+  function render(p) {
+    const items = $("steps").children;
+    p.steps.forEach((state, i) => { items[i].className = state === "pending" ? "" : state; });
+    $("backup-step").textContent = p.backup_size ? `Backup copied (${p.backup_size})`
+      : ($("backup").checked ? "Backup copied" : "No backup copy");
+    if (p.phase === "done") {
+      clearInterval(timer);
+      $("v-backup").textContent = p.backup_location || "No backup copy";
+      show("done");
+    } else if (p.phase === "failed") {
+      clearInterval(timer);
+      $("importing-note").hidden = true;
+      $("run-error").textContent = p.error || "The import stopped.";
+      $("failed-actions").hidden = false;
+    }
+  }
+
+  async function poll() {
+    try { render(await invoke("import_progress")); } catch (e) { $("run-error").textContent = String(e); }
+  }
+
+  async function start() {
+    const password = $("password").value;
+    $("start-error").textContent = "";
+    if (!passwordKnown && !password) {
+      $("start-error").textContent = "Enter the database administrator password.";
+      return;
+    }
+    $("go").disabled = true;
+    try {
+      await invoke("import_start", { password: passwordKnown ? null : password, backup: $("backup").checked });
+      $("password").value = "";
+      $("importing-note").hidden = false;
+      $("run-error").textContent = "";
+      $("failed-actions").hidden = true;
+      show("importing");
+      poll();
+      timer = setInterval(poll, 700);
+    } catch (e) {
+      $("start-error").textContent = String(e);
+    } finally {
+      $("go").disabled = false;
+    }
+  }
+
+  $("reveal").onclick = () => {
+    const input = $("password");
+    input.type = input.type === "password" ? "text" : "password";
+  };
+  $("go").onclick = start;
+  $("password").onkeydown = (e) => { if (e.key === "Enter") start(); };
+  $("later").onclick = close;
+  $("close-none").onclick = close;
+  $("back").onclick = close;
+  $("retry").onclick = () => show("found");
+  $("open").onclick = () => invoke("import_open");
+
+  (async () => {
+    const found = await invoke("import_candidate");
+    if (!found) { show("none"); return; }
+    $("v-folder").textContent = found.database_folder;
+    $("v-port").textContent = found.database_port;
+    $("v-name").textContent = found.database_name;
+    $("v-address").textContent = found.service_address;
+    $("v-size").textContent = found.database_size;
+    passwordKnown = found.password_known;
+    $("password-block").hidden = passwordKnown;
+    show("found");
+    if (!passwordKnown) $("password").focus();
+  })();
+</script>
+</body>
+</html>

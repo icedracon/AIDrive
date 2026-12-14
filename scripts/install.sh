@@ -9,7 +9,7 @@ set -eu
 
 # ---- Release location: the one setting to change when the release is hosted.
 # A URL (https://.../download) or a local folder that holds the release files.
-DEFAULT_RELEASE="https://github.com/OWNER/aidrive/releases/latest/download"
+DEFAULT_RELEASE="https://github.com/icedracon/AIDrive/releases/latest/download"
 # ----
 
 here="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)"

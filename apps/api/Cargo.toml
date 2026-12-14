@@ -1,6 +1,6 @@
 [package]
 name = "aidrive-api"
-version = "0.0.1"
+version = "0.0.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -22,12 +22,16 @@ axum.workspace = true
 postgresql_embedded = { version = "=0.20.2", default-features = false, features = ["bundled", "rustls", "theseus", "tokio"], optional = true }
 password-hash = { version = "=0.5.0", features = ["getrandom"] }
 serde.workspace = true
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 sha2 = "=0.10.9"
 sqlx = { workspace = true, features = ["macros"] }
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# The text-extraction helper runs in a Job Object (memory cap, no children).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
 
 [dev-dependencies]
 tower.workspace = true

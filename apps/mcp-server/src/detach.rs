@@ -224,7 +224,7 @@ mod tests {
             let _ = done.send(ok == 0 || n == 0);
         });
         let result = eof.recv_timeout(Duration::from_secs(10));
-        let _ = std::process::Command::new("taskkill")
+        let _ = crate::console::command("taskkill")
             .args(["/PID", &pid.to_string(), "/F"])
             .output();
         assert_eq!(

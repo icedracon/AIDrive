@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIDrive</title>
+<style>
+  :root { color-scheme: light dark; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
+  main { max-width: 34rem; padding: 2rem; text-align: center; }
+  h1 { font-size: 1.4rem; font-weight: 600; margin: 0 0 .75rem; }
+  p { margin: 0; line-height: 1.5; opacity: .75; }
+  #status { min-height: 3em; }
+  .bar { width: 10rem; height: 3px; margin: 1.5rem auto 0; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, CanvasText 12%, transparent); }
+  .bar::after { content: ""; display: block; width: 40%; height: 100%; background: #4f46e5; animation: slide 1.4s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { .bar::after { animation: none; width: 100%; opacity: .4; } }
+  .hint { margin-top: 2rem; font-size: .85rem; opacity: .55; }
+</style>
+<script>
+  // The main window has no native drop handler (so the dashboard gets its
+  // drops), which would let a file dropped here open in place of this page.
+  (function () {
+    function guard(e) {
+      var t = e.dataTransfer;
+      if (t && Array.prototype.indexOf.call(t.types || [], "Files") >= 0) { e.preventDefault(); t.dropEffect = "none"; }
+    }
+    window.addEventListener("dragover", guard);
+    window.addEventListener("drop", guard);
+  })();
+</script>
+</head>
+<body>
+<main>
+  <h1>Starting AIDrive</h1>
+  <p id="status">Getting the database and the AIDrive service ready.</p>
+  <div class="bar" aria-hidden="true"></div>
+  <p class="hint">The first start sets up a private database and takes about a minute.
+  AIDrive keeps running in the tray when you close this window.</p>
+</main>
+<script>
+  window.setStatus = (text) => { document.getElementById("status").textContent = text; };
+</script>
+</body>
+</html>

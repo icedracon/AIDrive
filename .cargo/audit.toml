@@ -1,0 +1,5 @@
+[advisories]
+# Both are only in Cargo.lock through sqlx's optional drivers, which are not
+# enabled: `cargo tree -i <crate> --target all --workspace` finds nothing.
+# RUSTSEC-2023-0071: rsa (MySQL). RUSTSEC-2026-0459: libsqlite3-sys (SQLite).
+ignore = ["RUSTSEC-2023-0071", "RUSTSEC-2026-0459"]

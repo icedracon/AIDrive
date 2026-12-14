@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClampText, utc } from "./ui";
+import { deliveryOf } from "../lib/messages.mjs";
 
 type Source = { file_id: string; file_name: string | null; version_id: string; stale: boolean };
 type Delivery = { chat_id: string; client: string; cwd: string | null; wake: boolean; delivered_at: string };
@@ -10,6 +11,7 @@ type Message = {
   thread_id: string;
   reply_to: string | null;
   from_email: string | null;
+  from_agent_id?: string | null;
   from_agent_name: string | null;
   to: "assistants" | "owner" | "agent";
   to_agent_name: string | null;
@@ -21,6 +23,7 @@ type Message = {
   from_chat?: string | null;
   to_chat?: string | null;
   deliveries?: Delivery[];
+  codex_queue?: { state: string; at: number } | null;
 };
 type Chat = { id: string; agent_id: string; agent_name: string; client: string; session_id: string; cwd: string | null; first_seen: string; last_seen: string };
 
@@ -57,17 +60,25 @@ function recipient(m: Message) {
   return m.to === "agent" ? `“${m.to_agent_name ?? "?"}”` : m.to === "owner" ? "the owner" : "all assistants";
 }
 
-function delivery(m: Message, chats: Map<string, Chat>) {
-  if (m.to === "owner") return null;
-  const done = m.deliveries ?? [];
-  if (done.length > 0) {
-    const d = done[done.length - 1];
-    const more = done.length > 1 ? ` and ${done.length - 1} more` : "";
-    return { state: "claimed", text: `Inbox collected by ${chatName(d)}${more} · ${utc(d.delivered_at)} · turn start and reply are not confirmed by this receipt` };
-  }
-  if (m.deliveries === undefined) return null;
+function initial(m: Message) {
+  return m.from_agent_name ? m.from_agent_name.trim().charAt(0).toUpperCase() || "A" : "You";
+}
+
+function Track({ m, all, chats }: { m: Message; all: Message[]; chats: Map<string, Chat> }) {
+  const d = deliveryOf(m, all);
+  if (!d) return null;
   const target = m.to_chat ? chats.get(m.to_chat) : undefined;
-  return { state: "pending", text: m.to_chat ? `Waiting for ${target ? chatName(target) : "its chat"} to pick it up` : "Waiting: no chat has picked it up yet" };
+  const by = d.picked ? chatName(d.picked) : null;
+  const steps = [
+    { key: "sent", done: true, label: "Sent", at: m.created_at },
+    { key: "picked", done: !!d.picked, label: d.picked ? `${d.picked.wake ? "Delivered into" : "Picked up by"} ${by}${d.pickedCount > 1 ? ` and ${d.pickedCount - 1} more` : ""}` : `Waiting for ${m.to_chat ? (target ? chatName(target) : "its chat") : "a chat"} to pick it up`, at: d.picked?.delivered_at },
+    { key: "replied", done: !!d.reply, label: d.reply ? `Answered by ${sender(d.reply)}` : "No answer yet", at: d.reply?.created_at },
+  ];
+  return <div className="delivery" data-stage={d.stage}>
+    <ol className="delivery-track" aria-label="Delivery">{steps.map((s) => <li key={s.key} data-done={s.done}><span className="dot" aria-hidden="true" /><span>{s.label}{s.done && s.at && s.key !== "sent" && <small> · {utc(s.at)}</small>}</span></li>)}</ol>
+    {d.queue && <small className={`delivery-note ${d.queue.state}`}>{d.queue.note}</small>}
+    {d.picked && !d.reply && <small className="delivery-note">A pick-up receipt does not confirm the assistant read or acted on it.</small>}
+  </div>;
 }
 
 export default function MessagesPanel({ workspace, active = true }: { workspace: { id: string; name: string; role: string }; active?: boolean }) {
@@ -121,6 +132,30 @@ export default function MessagesPanel({ workspace, active = true }: { workspace:
   }, [sent]);
 
   const chatById = useMemo(() => new Map(chats.map((c) => [c.id, c])), [chats]);
+  // A chat registered after this list loaded: fetch the list again (once per unknown chat).
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    const unknown = (messages ?? []).flatMap((m) => [m.to_chat, ...(m.deliveries ?? []).map((d) => d.chat_id)]).filter((id): id is string => !!id && !chatById.has(id) && !asked.current.has(id));
+    if (unknown.length === 0) return;
+    unknown.forEach((id) => asked.current.add(id));
+    fetch(`/api/workspaces/${workspace.id}/chats`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => { if (Array.isArray(r?.chats)) setChats(r.chats); })
+      .catch(() => undefined);
+  }, [messages, chatById, workspace.id]);
+  // An assistant named in To with no chat known yet may have connected since the list loaded.
+  useEffect(() => {
+    const name = to.trim();
+    if (!name || name === "assistants" || name === "owner" || chats.some((c) => c.agent_name === name) || asked.current.has(`name:${name}`)) return;
+    const timer = window.setTimeout(() => {
+      asked.current.add(`name:${name}`);
+      fetch(`/api/workspaces/${workspace.id}/chats`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => { if (Array.isArray(r?.chats)) setChats(r.chats); })
+        .catch(() => undefined);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [to, chats, workspace.id]);
   const chatsForRecipient = chats.filter((c) => c.agent_name === to.trim());
 
   async function send() {
@@ -185,15 +220,19 @@ export default function MessagesPanel({ workspace, active = true }: { workspace:
         : (
           <>
             <ul className="message-list">{messages.slice(0, shown).map((m) => {
-              const status = delivery(m, chatById);
+              const mine = !m.from_agent_name;
+              const forMe = m.to === "owner";
               return (
-                <li key={m.id} className={m.to === "owner" && !m.read_by_me ? "unread" : undefined}>
-                  <small className="message-meta"><span className="message-who">{sender(m)} → {recipient(m)}</span> <span>{utc(m.created_at)}{m.reply_to ? " · reply" : ""}</span></small>
-                  {m.subject && <strong className="message-subject">{m.subject}</strong>}
-                  <ClampText text={m.body} lines={6} className="message-body" />
-                  {m.sources.length > 0 && <p className="handoff-sources">{m.sources.map((s) => <span key={s.version_id} className={s.stale ? "source stale" : "source"}>{s.file_name ?? "file"}{s.stale ? " (changed since)" : ""}</span>)}</p>}
-                  {status && <small className={`delivery ${status.state}`}>{status.text}</small>}
-                  {canSend && <button className="link-button" type="button" disabled={busy} onClick={() => { setReplyTo(m); setTo(m.from_agent_name ?? "assistants"); setToChat(""); }}>Reply<span className="sr-only"> to {sender(m)}</span></button>}
+                <li key={m.id} className={`message${mine ? " mine" : ""}${forMe && !m.read_by_me ? " unread" : ""}`}>
+                  <span className="message-avatar" aria-hidden="true">{initial(m)}</span>
+                  <div className="message-card">
+                    <small className="message-meta"><span className="message-who">{sender(m)} → {recipient(m)}</span> <span>{utc(m.created_at)}{m.reply_to ? " · reply" : ""}</span>{forMe && !m.read_by_me && <span className="message-new">New</span>}</small>
+                    {m.subject && <strong className="message-subject">{m.subject}</strong>}
+                    <ClampText text={m.body} lines={6} className="message-body" />
+                    {m.sources.length > 0 && <p className="handoff-sources">{m.sources.map((s) => <span key={s.version_id} className={s.stale ? "source stale" : "source"}>{s.file_name ?? "file"}{s.stale ? " (changed since)" : ""}</span>)}</p>}
+                    <Track m={m} all={messages} chats={chatById} />
+                    {canSend && <button className="link-button" type="button" disabled={busy} onClick={() => { setReplyTo(m); setTo(m.from_agent_name ?? "assistants"); setToChat(""); }}>Reply<span className="sr-only"> to {sender(m)}</span></button>}
+                  </div>
                 </li>
               );
             })}</ul>

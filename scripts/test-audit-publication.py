@@ -145,6 +145,19 @@ class PublicationAuditTests(unittest.TestCase):
         summary = json.loads(self.scan.stdout)
         self.assertEqual(summary["credential_candidates"], len(self.report["credential_candidates"]))
 
+    def test_plain_snapshot_below_repository_uses_only_exported_files(self):
+        export = self.repo / "plain-snapshot"
+        export.mkdir()
+        (export / "example.bin").write_bytes(self.binary)
+        report = self.root / "directory.json"
+        result = subprocess.run([sys.executable, "-I", "-B", str(SCANNER), "--directory", str(export),
+                                 "--report", str(report)], capture_output=True, text=True, cwd=self.repo, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        parsed = json.loads(report.read_text())
+        self.assertIsNone(parsed["head"])
+        self.assertEqual(parsed["blob_count"], 1)
+        self.assertEqual([r["path"] for r in parsed["credential_candidates"]], ["example.bin"])
+
     def test_existing_report_cannot_be_overwritten(self):
         before = self.report_path.read_bytes()
         result = self.run_scan(self.report_path)

@@ -47,7 +47,7 @@ DO $$ BEGIN
     END IF;
     PERFORM app.decide_pairing(current_setting('test.code1'), current_setting('test.ws')::uuid, 'files:write', 'approved');
     RAISE EXCEPTION 'FAIL P04: viewer approved a pairing';
-EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'PASS P04 lowercase/dashed code resolves; non-owner cannot approve';
+EXCEPTION WHEN SQLSTATE 'AD403' THEN RAISE NOTICE 'PASS P04 lowercase/dashed code resolves; a viewer cannot approve a writing key';
 END $$;
 ROLLBACK;
 

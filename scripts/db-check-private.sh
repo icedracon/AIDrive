@@ -2,8 +2,8 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${AIDRIVE_TEST_CLUSTER:?Private test cluster required}"
-[[ "$PGHOST" == "$AIDRIVE_TEST_CLUSTER" && -f "$PGHOST/.aidrive-private" ]]
-[[ "$(psql -X -At -c 'SHOW data_directory')" == "$AIDRIVE_TEST_CLUSTER/data" ]]
+[[ -f "$AIDRIVE_TEST_CLUSTER/.aidrive-private" && ( "$PGHOST" == "$AIDRIVE_TEST_CLUSTER" || ( -n "${AIDRIVE_TEST_CLUSTER_NATIVE:-}" && "$PGHOST" == 127.0.0.1 ) ) ]]
+[[ "$(psql -X -At -c 'SHOW data_directory')" == "${AIDRIVE_TEST_CLUSTER_NATIVE:-$AIDRIVE_TEST_CLUSTER}/data" ]]
 export AIDRIVE_MIGRATOR="${AIDRIVE_MIGRATOR:-$root/target/debug/aidrive-db}"
 [[ -x "$AIDRIVE_MIGRATOR" ]]
 export AIDRIVE_APP_PASSWORD="$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')"
@@ -85,10 +85,27 @@ app_sql aidrive_fresh -f "$root/db/tests/visibility.sql"
 app_sql aidrive_fresh -f "$root/db/tests/messages.sql"
 app_sql aidrive_fresh -f "$root/db/tests/chat_messages.sql"
 psql -X -q -v ON_ERROR_STOP=1 -d aidrive_fresh -f "$root/db/tests/security_review.sql"
+psql -X -q -v ON_ERROR_STOP=1 -d aidrive_fresh -f "$root/db/tests/chat_leases.sql"
+lease_ws="$(psql -X -At -d aidrive_fresh -c "SELECT id FROM workspaces WHERE name = 'Leases'")"
+lease_x="$(psql -X -At -d aidrive_fresh -c "SELECT id FROM chats WHERE session_id = 'lease-x'")"
+for n in 1 2 3; do
+    app_sql aidrive_fresh -v ws="$lease_ws" -v chat_x="$lease_x" -v text="race $n" -f "$root/db/tests/chat_leases_send.sql"
+done
+for s in lease-a lease-b; do
+    chat="$(psql -X -At -d aidrive_fresh -c "SELECT id FROM chats WHERE session_id = '$s'")"
+    app_sql aidrive_fresh -At -v ws="$lease_ws" -v chat="$chat" -f "$root/db/tests/chat_leases_race.sql" > "$scratch/lease-$s.log" &
+done
+wait
+handed="$(cat "$scratch"/lease-lease-*.log | grep -c .)"
+unique="$(cat "$scratch"/lease-lease-*.log | grep . | sort -u | wc -l)"
+[[ "$handed" == 3 && "$unique" == 3 ]] || { echo "FAIL L10: concurrent leased claims handed out $handed ids ($unique unique), expected 3" >&2; exit 1; }
+echo 'PASS L10 concurrent leased claims by two chats of one key hand each message to exactly one chat'
 app_sql aidrive_fresh -f "$root/db/tests/key_lifetime.sql"
 app_sql aidrive_fresh -f "$root/db/tests/file_index.sql"
 app_sql aidrive_fresh -f "$root/db/tests/file_index_sizes.sql"
 app_sql aidrive_fresh -f "$root/db/tests/file_names.sql"
+app_sql aidrive_fresh -f "$root/db/tests/binary_files.sql"
+app_sql aidrive_fresh -f "$root/db/tests/file_text.sql"
 app_sql aidrive_fresh -f "$root/db/tests/roles.sql"
 psql -X -q -v ON_ERROR_STOP=1 -d aidrive_fresh     -c "UPDATE memberships m SET role = 'owner' FROM users u, workspaces w WHERE m.user_id = u.id AND m.workspace_id = w.id AND u.email = 'role-editor@example.test' AND w.name = 'Roles'"     -c "UPDATE memberships m SET role = 'editor' FROM users u, workspaces w WHERE m.user_id = u.id AND m.workspace_id = w.id AND u.email = 'role-owner@example.test' AND w.name = 'Roles'"
 roles_owner="$(psql -X -At -d aidrive_fresh -c "SELECT id FROM users WHERE email = 'role-owner@example.test'")"

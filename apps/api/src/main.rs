@@ -5,6 +5,7 @@ mod auth;
 #[cfg(feature = "embedded-db")]
 mod cli;
 mod codex_queue;
+mod console;
 #[cfg(feature = "embedded-db")]
 mod detach;
 #[cfg(feature = "embedded-db")]
@@ -13,12 +14,15 @@ mod files;
 mod handoffs;
 mod knowledge;
 mod local;
+mod members;
 mod messages;
 mod pairing;
 mod precheck;
 mod review;
+mod roles;
 mod search;
 mod sessions;
+mod text;
 mod web;
 mod workspaces;
 
@@ -108,6 +112,8 @@ SELECT
         AND to_regprocedure('app.register_artifact(uuid,text,text,text,text,text,timestamptz,text,bigint,text,boolean)') IS NOT NULL
         AND to_regprocedure('app.require_role(uuid,integer,uuid)') IS NOT NULL
         AND to_regprocedure('app.write_text_file(uuid,uuid,text,uuid,uuid,text,text,uuid)') IS NOT NULL
+        AND to_regprocedure('app.write_file(uuid,uuid,text,uuid,uuid,text,text,bytea,uuid,text,bigint)') IS NOT NULL
+        AND to_regprocedure('app.finish_text_job(uuid,bytea,text,text,text,jsonb,jsonb)') IS NOT NULL
         -- Search folds case through the database ctype; a plain C locale leaves
         -- Armenian capitals unfolded and silently breaks Armenian search.
         AND lower('Բ') = 'բ'
@@ -219,6 +225,10 @@ fn app(state: AppState) -> Router {
         .merge(messages::routes())
         .merge(artifacts::routes())
         .merge(review::routes())
+        .merge(members::routes())
+        .merge(roles::routes())
+        // A 4 MiB file plus JSON escaping exceeds axum's 2 MiB default.
+        .layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth::require_same_origin,
@@ -330,6 +340,9 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         tracing::info!(path = %path.display(), "local trust on; devices are claimed with this key");
     }
     tracing::info!(%address, database = db.is_some(), %web_origin, allow_signup, "AIDrive API listening");
+    if let Some(db) = &db {
+        text::start(db.clone());
+    }
     let state = AppState {
         db,
         web_origin,
@@ -342,9 +355,13 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => app(state),
     };
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown())
-        .await?;
+    // The peer address feeds per-address limits (pairing starts).
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
     #[cfg(feature = "embedded-db")]
     if let Some(server) = embedded {
         server.stop().await;
@@ -373,10 +390,13 @@ mod tests {
     include!("agent_tests.rs");
     include!("file_tests.rs");
     include!("agent_file_tests.rs");
+    include!("binary_file_tests.rs");
+    include!("text_tests.rs");
     include!("handoff_tests.rs");
     include!("activity_tests.rs");
     include!("pairing_tests.rs");
     include!("session_tests.rs");
+    include!("role_tests.rs");
     include!("knowledge_tests.rs");
     include!("local_tests.rs");
     include!("eval_tests.rs");
@@ -385,6 +405,7 @@ mod tests {
     include!("roles_tests.rs");
     include!("review_tests.rs");
     include!("summary_tests.rs");
+    include!("members_tests.rs");
     use super::{AppState, app, pool};
     use sqlx::PgPool;
 
@@ -416,6 +437,20 @@ mod tests {
         let (status, body) = get(state(None), "/healthz").await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, r#"{"status":"ok","service":"aidrive-api"}"#);
+    }
+
+    #[tokio::test]
+    async fn auth_config_says_whether_signup_is_open() {
+        let (status, body) = get(state(None), "/auth/config").await;
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, r#"{"signup":false}"#)
+        );
+        let open = AppState {
+            allow_signup: true,
+            ..state(None)
+        };
+        assert_eq!(get(open, "/auth/config").await.1, r#"{"signup":true}"#);
     }
 
     #[tokio::test]

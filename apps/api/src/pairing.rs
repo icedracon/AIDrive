@@ -6,17 +6,74 @@ use crate::{
 };
 use axum::{
     Json, Router,
-    extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    extract::{ConnectInfo, FromRequestParts, Path, State},
+    http::{HeaderMap, StatusCode, request::Parts},
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    net::{IpAddr, Ipv6Addr, SocketAddr},
+    sync::{LazyLock, Mutex},
+    time::{Duration, Instant},
+};
+
+// Starting a pairing needs no credential, so each network address gets a
+// small budget of starts per window (a code lives ten minutes). IPv6 counts
+// per /64, which one host can fill with addresses. Behind a reverse proxy or
+// tunnel every request shares the proxy's address and so one budget; the
+// database separately caps open requests at 200 (migration 0010).
+pub(crate) const STARTS_PER_WINDOW: u32 = 10;
+const START_WINDOW: Duration = Duration::from_secs(600);
+const TRACKED_PEERS: usize = 10_000;
+static STARTS: LazyLock<Mutex<HashMap<IpAddr, (Instant, u32)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn budget_key(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & (u128::MAX << 64))),
+        v4 => v4,
+    }
+}
+
+fn allow_start(table: &mut HashMap<IpAddr, (Instant, u32)>, ip: IpAddr, now: Instant) -> bool {
+    if table.len() >= TRACKED_PEERS {
+        table.retain(|_, (since, _)| now.duration_since(*since) < START_WINDOW);
+    }
+    let entry = table.entry(budget_key(ip)).or_insert((now, 0));
+    if now.duration_since(entry.0) >= START_WINDOW {
+        *entry = (now, 0);
+    }
+    if entry.1 >= STARTS_PER_WINDOW {
+        return false;
+    }
+    entry.1 += 1;
+    true
+}
+
+/// The connecting address. The server always records it; only in-process
+/// tests call the router without one.
+pub(crate) struct Peer(Option<IpAddr>);
+
+impl<S: Send + Sync> FromRequestParts<S> for Peer {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(Peer(
+            parts
+                .extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|c| c.0.ip()),
+        ))
+    }
+}
 
 fn map_error(error: sqlx::Error) -> ApiError {
     match error.as_database_error().and_then(|e| e.code()).as_deref() {
         Some("AD429") => ApiError(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts"),
         Some("AD409") => ApiError(StatusCode::CONFLICT, "already_used"),
-        Some("42501") => ApiError(StatusCode::FORBIDDEN, "owner_required"),
+        Some("42501") => ApiError(StatusCode::FORBIDDEN, "member_required"),
+        Some("AD403") => ApiError(StatusCode::FORBIDDEN, "scope_above_role"),
         Some("23514") => ApiError(StatusCode::UNPROCESSABLE_ENTITY, "invalid_request"),
         _ => unavailable(error),
     }
@@ -51,8 +108,15 @@ struct Started {
 // SHA-256 of the secret it generated.
 async fn start(
     State(state): State<AppState>,
+    Peer(peer): Peer,
     Json(body): Json<Start>,
 ) -> Result<(StatusCode, Json<Started>), ApiError> {
+    if let Some(ip) = peer {
+        let mut table = STARTS.lock().unwrap_or_else(|e| e.into_inner());
+        if !allow_start(&mut table, ip, Instant::now()) {
+            return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts"));
+        }
+    }
     let name = body.client_name.trim();
     let hash = hex32(&body.token_sha256);
     if !is_uuid(&body.pairing_id)
@@ -243,7 +307,61 @@ pub fn routes() -> Router<AppState> {
 
 #[cfg(test)]
 mod tests {
-    use super::hex32;
+    use super::{START_WINDOW, STARTS_PER_WINDOW, allow_start, hex32};
+    use std::{
+        collections::HashMap,
+        net::IpAddr,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn each_address_gets_a_budget_of_starts_per_window() {
+        let mut table = HashMap::new();
+        let t0 = Instant::now();
+        let a: IpAddr = "192.0.2.1".parse().unwrap();
+        let b: IpAddr = "192.0.2.2".parse().unwrap();
+        for _ in 0..STARTS_PER_WINDOW {
+            assert!(allow_start(&mut table, a, t0));
+        }
+        assert!(!allow_start(&mut table, a, t0), "over budget");
+        assert!(
+            !allow_start(&mut table, a, t0 + START_WINDOW - Duration::from_secs(1)),
+            "still inside the window"
+        );
+        assert!(
+            allow_start(&mut table, b, t0),
+            "another address has its own budget"
+        );
+        assert!(
+            allow_start(&mut table, a, t0 + START_WINDOW),
+            "a new window starts afresh"
+        );
+    }
+
+    #[test]
+    fn ipv6_counts_per_64_and_mapped_ipv4_as_ipv4() {
+        let mut table = HashMap::new();
+        let t0 = Instant::now();
+        for i in 0..STARTS_PER_WINDOW {
+            let ip: IpAddr = format!("2001:db8:1:2::{:x}", i + 1).parse().unwrap();
+            assert!(allow_start(&mut table, ip, t0));
+        }
+        let same_64: IpAddr = "2001:db8:1:2:ffff::1".parse().unwrap();
+        assert!(
+            !allow_start(&mut table, same_64, t0),
+            "one /64 shares a budget"
+        );
+        let other_64: IpAddr = "2001:db8:1:3::1".parse().unwrap();
+        assert!(allow_start(&mut table, other_64, t0));
+        for _ in 0..STARTS_PER_WINDOW {
+            assert!(allow_start(&mut table, "198.51.100.9".parse().unwrap(), t0));
+        }
+        let mapped: IpAddr = "::ffff:198.51.100.9".parse().unwrap();
+        assert!(
+            !allow_start(&mut table, mapped, t0),
+            "IPv4-mapped IPv6 is the same address"
+        );
+    }
 
     #[test]
     fn token_hashes_must_be_exactly_32_hex_bytes() {

@@ -3,7 +3,7 @@ use std::{
     fs::{self, OpenOptions},
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::{Mutex, OnceLock},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -224,7 +224,7 @@ pub fn run(mut job: Job) {
         &job.receipt.chat_id,
         &job.receipt.message_id,
     );
-    let mut command = Command::new(&job.exe);
+    let mut command = crate::console::hidden(&job.exe);
     command
         .args([
             "queue",
@@ -236,11 +236,6 @@ pub fn run(mut job: Job) {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000);
-    }
     job.receipt.state = match command.spawn() {
         Err(_) => "failed",
         Ok(mut child) => {
@@ -303,16 +298,11 @@ impl Drop for QueueRpc {
 
 impl QueueRpc {
     fn open(exe: &Path) -> Option<Self> {
-        let mut cmd = Command::new(exe);
+        let mut cmd = crate::console::hidden(exe);
         cmd.arg("app-server")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
         let mut child = cmd.spawn().ok()?;
         let input = child.stdin.take()?;
         let output = child.stdout.take()?;

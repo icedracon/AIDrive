@@ -85,7 +85,7 @@ export default function SessionTranscript({ workspaceId, chatId }: { workspaceId
     let disposed = false;
     let pending = false;
     async function synchronize() {
-      const region = document.getElementById("panel-overview");
+      const region = document.getElementById("panel-assistants");
       if (pending || current.current.busy || document.visibilityState !== "visible" || region?.hidden) return;
       pending = true;
       const controller = new AbortController();
@@ -97,7 +97,7 @@ export default function SessionTranscript({ workspaceId, chatId }: { workspaceId
         const collected: Event[] = [];
         const desired = Math.max(100, (before?.events.length ?? 0) + 100);
         do {
-          if (document.visibilityState !== "visible" || document.getElementById("panel-overview")?.hidden) return;
+          if (document.visibilityState !== "visible" || document.getElementById("panel-assistants")?.hidden) return;
           const query = new URLSearchParams({ limit: "100" });
           if (page?.next_cursor) {
             query.set("after_ordinal", String(page.next_cursor.ordinal));

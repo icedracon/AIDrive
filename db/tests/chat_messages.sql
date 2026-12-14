@@ -47,7 +47,7 @@ DO $$ BEGIN
     EXCEPTION WHEN check_violation THEN NULL;
     END;
     BEGIN
-        PERFORM app.upsert_chat(current_setting('test.ws')::uuid, 'gpt', 's1', NULL);
+        PERFORM app.upsert_chat(current_setting('test.ws')::uuid, 'Bad client', 's1', NULL);
         RAISE EXCEPTION 'FAIL C01: bad client accepted';
     EXCEPTION WHEN check_violation THEN NULL;
     END;

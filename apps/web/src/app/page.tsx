@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { House, FolderSimple, SquaresFour, Cube, GearSix, MagnifyingGlass, Plus, ArrowRight, CloudArrowUp, FileText, Sparkle, ChatsCircle, Code, Graph, ShieldCheck, Pulse, ClockCounterClockwise, CalendarBlank, ChartBar, CaretUpDown, Check } from "@phosphor-icons/react";
+import { House, FolderSimple, SquaresFour, Cube, GearSix, MagnifyingGlass, Plus, ArrowRight, CloudArrowUp, FileText, Sparkle, ChatsCircle, Code, Graph, ShieldCheck, Pulse, ClockCounterClockwise, CalendarBlank, CaretUpDown, Check } from "@phosphor-icons/react";
 import { requestSignOut } from "../lib/session.mjs";
 import AgentAccess from "./agent-access";
 import FilesPanel, { confirmFileNavigation } from "./files-panel";
@@ -12,6 +12,10 @@ import KnowledgePanel from "./knowledge-panel";
 import MessagesPanel from "./messages-panel";
 import ReviewPanel from "./review-panel";
 import WorkspaceConsole from "./workspace-console";
+import RelayDesk from "./relay-desk";
+import PresenceStrip from "./presence-strip";
+import { BrowserSignin, SigninApprovals } from "./browser-signin";
+import { MORE, PRIMARY, moreViews, viewFromHash } from "../lib/navigation.mjs";
 import MapPanel from "./map/map-panel";
 import ProjectGallery, { isProjectSummary, type ProjectSummary } from "./project-gallery";
 import ProjectMark from "./project-mark";
@@ -33,7 +37,7 @@ const apiLabels: Record<ApiStatus, string> = {
 };
 
 type SessionUser = { id: string; email: string };
-type AuthState = { phase: "loading" } | { phase: "signed-out" } | { phase: "signed-in"; user: SessionUser; local?: boolean } | { phase: "unavailable"; reason?: string };
+type AuthState = { phase: "loading" } | { phase: "signed-out" } | { phase: "signed-in"; user: SessionUser; local?: boolean } | { phase: "unavailable"; reason?: string } | { phase: "local-signin"; expired?: boolean };
 
 const authErrors: Record<string, string> = {
   invalid_credentials: "Email or password is incorrect.",
@@ -47,7 +51,7 @@ const authErrors: Record<string, string> = {
   unavailable: "The server cannot reach its database. Try again shortly.",
 };
 
-function AuthPanel({ auth, onChange }: { auth: AuthState; onChange: (next: AuthState) => void }) {
+function AuthPanel({ auth, signup, onChange }: { auth: AuthState; signup: boolean; onChange: (next: AuthState) => void }) {
   const [reauth, setReauth] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -98,13 +102,14 @@ function AuthPanel({ auth, onChange }: { auth: AuthState; onChange: (next: AuthS
   }
 
   if (auth.phase === "loading") return <section className="auth-card" aria-busy="true"><p>Checking your session…</p></section>;
+  if (auth.phase === "local-signin") return <BrowserSignin expired={auth.expired} />;
   if (auth.phase === "unavailable") return <section className="auth-card"><p role="alert">{auth.reason ?? "Sign-in is unavailable: the API or database is not ready."}</p></section>;
   if (auth.phase === "signed-in" && auth.local) {
     // Local install: this computer's account is the owner, signed in through `aidrive open`.
     return (
       <section className="auth-card signed-in" aria-label="Account">
         <p>On this computer as <strong>{auth.user.email}</strong></p>
-        <p className="auth-hint">To sign in again later, run <code>aidrive open</code> in a terminal.</p>
+        <p className="auth-hint">This browser stays signed in for 7 days; after that it asks for a code you approve in AIDrive.</p>
         {error && <p className="auth-error" role="alert">{error}</p>}
       </section>
     );
@@ -127,7 +132,7 @@ function AuthPanel({ auth, onChange }: { auth: AuthState; onChange: (next: AuthS
         <label>Password<input type="password" autoComplete="current-password" required minLength={15} maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         <div className="auth-actions">
           <button className="primary-button" type="submit" disabled={busy}>{busy ? "Working…" : "Sign in"}</button>
-          {!reauth && <button className="secondary-button" type="button" disabled={busy} onClick={(event) => { if (event.currentTarget.form?.reportValidity()) submit("register"); }}>Create account</button>}
+          {!reauth && signup && <button className="secondary-button" type="button" disabled={busy} onClick={(event) => { if (event.currentTarget.form?.reportValidity()) submit("register"); }}>Create account</button>}
           {reauth && <button className="secondary-button" type="button" disabled={busy} onClick={() => { setPassword(""); setReauth(false); }}>Cancel</button>}
         </div>
         <p className="auth-hint">Passwords need at least 15 characters. No other rules.</p>
@@ -216,6 +221,29 @@ function WorkspacesPanel({ nameInput, view, onWorkspaceChange, currentEmail, act
     return () => controller.abort();
   }, [items, view, filesSpace, detailsReload]);
 
+  // A notification's Review lands on that project's desk.
+  useEffect(() => {
+    const open = (event: Event) => {
+      const workspace = items?.find(item => item.id === (event as CustomEvent<string>).detail);
+      if (workspace) onWorkspaceChange(workspace);
+    };
+    window.addEventListener("aidrive:open-project", open);
+    return () => window.removeEventListener("aidrive:open-project", open);
+  }, [items, onWorkspaceChange]);
+
+  // The desk asks for a project's AI access (to connect an assistant): show it under Projects.
+  useEffect(() => {
+    const open = (event: Event) => {
+      const workspace = items?.find(item => item.id === (event as CustomEvent<string>).detail);
+      if (!workspace) return;
+      setSelected(workspace);
+      window.location.hash = "spaces";
+      setTimeout(() => { const panel = document.getElementById("project-access"); panel?.scrollIntoView({ block: "start" }); panel?.querySelector<HTMLElement>("input, button, a")?.focus(); }, 60);
+    };
+    window.addEventListener("aidrive:open-access", open);
+    return () => window.removeEventListener("aidrive:open-access", open);
+  }, [items]);
+
   function openProject(workspace: Workspace) {
     if (filesSpace?.id !== workspace.id && !confirmFileNavigation()) return;
     onWorkspaceChange(workspace);
@@ -271,15 +299,15 @@ function WorkspacesPanel({ nameInput, view, onWorkspaceChange, currentEmail, act
         {selected && <div id="project-access" className={styles.accessPanel}><AgentAccess key={selected.id} workspace={selected} /></div>}
       </div>
       {filesSpace && <div className={styles.workspaceBody}>
-        <div className={styles.workspaceContext} hidden={["overview", "spaces", "create-space", "account"].includes(view)}><a href="#spaces" onClick={() => requestAnimationFrame(() => document.getElementById("main-content")?.focus())}><ProjectMark project={filesSpace}/><span><strong title={filesSpace.name}>{filesSpace.name}</strong><small>PROJECT / {filesSpace.id.slice(0,8)}</small></span><CaretUpDown size={16} aria-hidden="true"/></a><span className={styles.contextRole}>{filesSpace.role === "owner" ? "Owner" : filesSpace.role === "editor" ? "Can edit" : "Read only"}</span></div>
+        <div className={styles.workspaceContext} hidden={["overview", "assistants", "spaces", "create-space", "account"].includes(view)}><a href="#spaces" onClick={() => requestAnimationFrame(() => document.getElementById("main-content")?.focus())}><ProjectMark project={filesSpace}/><span><strong title={filesSpace.name}>{filesSpace.name}</strong><small>PROJECT / {filesSpace.id.slice(0,8)}</small></span><CaretUpDown size={16} aria-hidden="true"/></a><span className={styles.contextRole}>{filesSpace.role === "owner" ? "Owner" : filesSpace.role === "editor" ? "Can edit" : "Read only"}</span></div>
 
-        <div hidden={view !== "overview"} id="panel-overview"><WorkspaceConsole workspace={filesSpace} projects={items ?? [filesSpace]} onProjectChange={openProject} currentEmail={currentEmail} /></div>
+        <div hidden={view !== "overview"} id="panel-overview"><PresenceStrip key={`p-${filesSpace.id}`} workspace={filesSpace} /><RelayDesk key={filesSpace.id} workspace={filesSpace} /><div id="panel-handoffs"><HandoffsPanel key={`h-${filesSpace.id}`} workspace={filesSpace} /></div></div>
+        <div hidden={view !== "assistants"} id="panel-assistants"><WorkspaceConsole workspace={filesSpace} projects={items ?? [filesSpace]} onProjectChange={openProject} currentEmail={currentEmail} /><AgentAccess key={`aa-${filesSpace.id}`} workspace={filesSpace} /></div>
         <div hidden={view !== "map"}><MapPanel key={`map-${filesSpace.id}`} workspace={filesSpace} /></div>
         <div hidden={view !== "messages"} id="panel-messages"><MessagesPanel key={`m-${filesSpace.id}`} workspace={filesSpace} active={view === "messages"} /></div>
         <div hidden={view !== "review"} id="panel-review"><ReviewPanel key={`r-${filesSpace.id}`} workspace={filesSpace} /></div>
         <div hidden={view !== "knowledge"} id="panel-knowledge"><KnowledgePanel key={`k-${filesSpace.id}`} workspace={filesSpace} /></div>
-        <div hidden={view !== "handoffs"} id="panel-handoffs"><HandoffsPanel key={`h-${filesSpace.id}`} workspace={filesSpace} /></div>
-        <div hidden={view !== "files"} id="panel-files"><FilesPanel key={filesSpace.id} workspace={filesSpace} /></div>
+        <div hidden={view !== "files"} id="panel-files"><FilesPanel key={filesSpace.id} workspace={filesSpace} active={view === "files"} /></div>
         <div hidden={view !== "activity"} id="panel-activity"><ActivityPanel key={`a-${filesSpace.id}`} workspace={filesSpace} /></div>
         <div hidden={view !== "sessions"} id="panel-sessions"><SessionsPanel key={`s-${filesSpace.id}`} workspace={filesSpace} /></div>
       </div>}
@@ -290,6 +318,7 @@ function WorkspacesPanel({ nameInput, view, onWorkspaceChange, currentEmail, act
 export default function Home() {
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
   const [auth, setAuth] = useState<AuthState>({ phase: "loading" });
+  const [signup, setSignup] = useState(false);
   const spaceNameInput = useRef<HTMLInputElement>(null);
   const [view, setView] = useState("overview");
   const [activeWorkspace, setActiveWorkspace] = useState<Workspace | null>(null);
@@ -305,7 +334,15 @@ export default function Home() {
     const navigate = () => {
       const hash = window.location.hash.slice(1).replace(/^panel-/, "");
       if (hash === "main-content") return;
-      setView(["overview", "messages", "spaces", "create-space", "handoffs", "knowledge", "account", "map", "review", "files", "activity", "sessions"].includes(hash) ? hash : "overview");
+      // The desktop app's notifications open a project's desk: #overview?project=<id>.
+      const [name, query] = hash.split("?");
+      const project = new URLSearchParams(query ?? "").get("project");
+      if (project && /^[0-9a-f-]{36}$/i.test(project)) {
+        try { sessionStorage.setItem("aidrive:last-workspace", project); } catch {}
+        window.dispatchEvent(new CustomEvent("aidrive:open-project", { detail: project }));
+        history.replaceState(null, "", `#${name}`);
+      }
+      setView(viewFromHash(name));
     };
     navigate();
     window.addEventListener("hashchange", navigate);
@@ -320,17 +357,16 @@ export default function Home() {
       const body = await response.json().catch(() => null);
       const mode = await fetch("/api/local/mode", options).then((r) => r.json()).catch(() => null);
       const local = mode?.local === true;
+      // An older API without /auth/config, or any error, leaves account creation hidden.
+      const config = await fetch("/api/auth/config", options).then((r) => r.ok ? r.json() : null).catch(() => null);
+      setSignup(config?.signup === true);
       if (response.ok && body?.user) return setAuth({ phase: "signed-in", user: body.user, local });
       if (response.status !== 401) return setAuth({ phase: "unavailable" });
       if (!local) return setAuth({ phase: "signed-out" });
-      // Local install: the owner signs in with a one-time link from `aidrive open`;
-      // a page request alone cannot prove it comes from you rather than another program.
-      setAuth({
-        phase: "unavailable",
-        reason: new URLSearchParams(window.location.search).get("signin") === "expired"
-          ? "That sign-in link was already used or has expired. Run `aidrive open` in a terminal for a new one."
-          : "To open your workspace, run `aidrive open` in a terminal on this computer.",
-      });
+      // Local install: a page request alone cannot prove it comes from you
+      // rather than another program, so this browser asks for a code that a
+      // window already signed in to AIDrive approves.
+      setAuth({ phase: "local-signin", expired: new URLSearchParams(window.location.search).get("signin") === "expired" });
     })().catch((error) => {
       if (error?.name !== "AbortError") setAuth({ phase: "unavailable" });
     });
@@ -356,11 +392,12 @@ export default function Home() {
   return (
     <main className={styles.shell} data-active={!!activeWorkspace} data-signed-in={auth.phase === "signed-in"} data-view={view} id="home">
       <a className={styles.skipLink} href="#main-content" onClick={event => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to content</a>
-      <aside className={styles.sidebar} aria-label="AIDrive navigation">
-        <a className={styles.brand} href="#panel-overview" aria-label="AIDrive home"><span className={styles.brandMark}><ChartBar size={25} weight="fill" aria-hidden="true" /></span>AIDrive</a>
+      <header className={styles.appBar}>
+        <a className={styles.brand} href="#panel-overview" aria-label="AIDrive home"><span className={styles.brandMark}><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6.5" width="12" height="15" rx="3" transform="rotate(-12 8.5 14)" fill="none" stroke="currentColor" strokeWidth="1.8" opacity=".55"/><rect x="8.5" y="2.5" width="12.5" height="15.5" rx="3.2" fill="currentColor"/><path d="M12 9.5h6M12 13h4" stroke="#0c2219" strokeWidth="1.8" strokeLinecap="round"/></svg></span>AIDrive</a>
+        {auth.phase === "signed-in" && <>
         <nav className={styles.navigation} aria-label="Main navigation">
-          {[["Workspace", "overview", "home"], ["Conversations", "messages", "chat"], ["Projects", "spaces", "drive"], ["Handoff", "handoffs", "handoff"], ["Memory", "knowledge", "memory"], ["Account", "account", "settings"]].map(([label, id, icon]) => <a key={id} href={id === "spaces" || id === "account" ? `#${id}` : `#panel-${id}`} aria-current={view === id ? "page" : undefined}><Icon name={icon}/><span>{label}</span></a>)}
-          <details className={styles.moreNavigation}><summary>More tools</summary>{[["Map", "map", "map"], ["Review", "review", "review"], ["Files", "files", "file"], ["Activity", "activity", "activity"], ["Sessions", "sessions", "sessions"]].map(([label,id,icon]) => <a key={id} href={`#panel-${id}`} aria-current={view === id ? "page" : undefined}><Icon name={icon}/>{label}</a>)}</details>
+          {PRIMARY.map(([label, id, icon]) => <a key={id} data-secondary={id === "account" || undefined} href={id === "spaces" || id === "account" ? `#${id}` : `#panel-${id}`} aria-current={view === id ? "page" : undefined}><Icon name={icon}/><span>{label}</span></a>)}
+          <details className={styles.moreNavigation} data-current={moreViews().includes(view) || undefined} onClick={event => { if (!(event.target as HTMLElement).closest("a")) return; event.currentTarget.removeAttribute("open"); setTimeout(() => document.getElementById("main-content")?.focus({ preventScroll: true }), 0); }} onKeyDown={event => { if (event.key === "Escape" && event.currentTarget.open) { event.currentTarget.removeAttribute("open"); event.currentTarget.querySelector("summary")?.focus(); } }}><summary><Icon name="spaces"/><span>More</span></summary><div className={styles.moreMenu}>{[["Settings", "account", "settings"]].map(([label, id, icon]) => <a key={id} data-mobile-only href="#account" aria-current={view === id ? "page" : undefined}><Icon name={icon}/>{label}</a>)}{MORE.map(([label,id,icon]) => <a key={id} href={`#panel-${id}`} aria-current={view === id ? "page" : undefined}><Icon name={icon}/>{label}</a>)}</div></details>
         </nav>
         <div className={styles.sidebarBottom}>
           <details className={styles.projectSwitcher}>
@@ -380,21 +417,22 @@ export default function Home() {
               <a href="#create-space" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); if (view === "create-space") spaceNameInput.current?.focus(); else focusOnView.current = { view: "create-space", id: "space-name" }; }}>New project<Icon name="plus"/></a>
             </div>
           </details>
-          <div className={styles.date}><Icon name="calendar"/><time>{new Intl.DateTimeFormat("en-CA").format(new Date())}</time></div>
         </div>
-      </aside>
+        </>}
+      </header>
       <section className={styles.mainArea} aria-label="Mission control">
         <header className={styles.topbar}>
           <div className={styles.breadcrumbs}><span>Workspace console</span><span>/</span><strong>Mission control</strong></div>
           <div className={styles.apiStatus} data-status={apiStatus} role="status"><span/>{apiLabels[apiStatus]}</div>
         </header>
         <div className={styles.content} id="main-content" tabIndex={-1}>
+          {auth.phase === "signed-in" && auth.local && <SigninApprovals />}
           <header className={styles.intro}>
             <div><p className={styles.eyebrow}><span/> AIDRIVE MISSION CONTROL</p><h1>Your project.<br/><span>Every assistant, in view.</span></h1><p className={styles.subtitle}>Your spaces, connected assistants and project context.</p></div>
             <div className={styles.introAction}>{auth.phase === "signed-in" ? <button className="primary-button" type="button" onClick={() => spaceNameInput.current?.focus()}><Icon name="plus"/>New space</button> : <a className={styles.signInLink} href="#account">Open your account <Icon name="arrow"/></a>}</div>
             <div className={styles.introLines} aria-hidden="true"><span/><span/><span/></div>
           </header>
-          <div id="account" className={styles.account} hidden={auth.phase === "signed-in" && view !== "account"}><AuthPanel auth={auth} onChange={next => { setAuth(next); if (next.phase !== "signed-in") { setActiveWorkspace(null); setAvailableWorkspaces([]); } }} /></div>
+          <div id="account" className={styles.account} hidden={auth.phase === "signed-in" && view !== "account"}><AuthPanel auth={auth} signup={signup} onChange={next => { setAuth(next); if (next.phase !== "signed-in") { setActiveWorkspace(null); setAvailableWorkspaces([]); } }} /></div>
           {auth.phase === "signed-in" && <WorkspacesPanel key={auth.user.id} nameInput={spaceNameInput} currentEmail={auth.user.email} view={view} activeWorkspace={activeWorkspace} onDirectoryChange={setAvailableWorkspaces} onWorkspaceChange={setActiveWorkspace} />}
           <footer className={styles.footer}><span>AIDrive</span><span>Your work. Your context. Your control.</span></footer>
         </div>

@@ -25,13 +25,7 @@ pub fn run_to_file(exe: &Path, args: &[&str], out: &Path) -> io::Result<u32> {
 
 #[cfg(unix)]
 mod imp {
-    use std::{
-        ffi::OsString,
-        io,
-        os::unix::process::CommandExt,
-        path::Path,
-        process::{Command, Stdio},
-    };
+    use std::{ffi::OsString, io, os::unix::process::CommandExt, path::Path, process::Stdio};
 
     pub fn spawn(
         exe: &Path,
@@ -39,7 +33,7 @@ mod imp {
         set: &[(&str, OsString)],
         remove: &[&str],
     ) -> io::Result<u32> {
-        let mut cmd = Command::new(exe);
+        let mut cmd = crate::console::command(exe);
         cmd.args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -395,7 +389,7 @@ mod tests {
             let _ = done.send(ok == 0 || n == 0);
         });
         let result = eof.recv_timeout(Duration::from_secs(10));
-        let _ = std::process::Command::new("taskkill")
+        let _ = crate::console::command("taskkill")
             .args(["/PID", &pid.to_string(), "/F"])
             .output();
         assert_eq!(
@@ -420,7 +414,7 @@ mod tests {
             let _ = done.send(reader.read(&mut buf).map(|n| n == 0).unwrap_or(true));
         });
         let result = eof.recv_timeout(Duration::from_secs(10));
-        let _ = std::process::Command::new("kill")
+        let _ = crate::console::command("kill")
             .arg(pid.to_string())
             .status();
         assert_eq!(result, Ok(true));

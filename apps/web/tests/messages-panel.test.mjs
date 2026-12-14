@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { deliveryOf } from "../src/lib/messages.mjs";
 
 const component = ts.transpileModule(
   readFileSync(new URL("../src/app/messages-panel.tsx", import.meta.url), "utf8"),
@@ -69,6 +70,7 @@ function mount({ active = true, visibility = "visible", messages = [], chats = [
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
       if (name === "./ui") return { ClampText: "ClampText", utc: (value) => value };
+      if (name === "../lib/messages.mjs") return { deliveryOf };
       throw new Error(`Unexpected component dependency: ${name}`);
     },
     document, AbortController,

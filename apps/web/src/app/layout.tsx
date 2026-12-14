@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import DropGuard from "./drop-guard";
+import { earlyDropGuard } from "../lib/files.mjs";
 
 export const metadata: Metadata = {
   title: "AIDrive — Your work, across every AI",
@@ -9,7 +11,13 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: earlyDropGuard }} />
+      </head>
+      <body>
+        <DropGuard />
+        {children}
+      </body>
     </html>
   );
 }

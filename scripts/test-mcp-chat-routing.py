@@ -62,7 +62,7 @@ class RoutingTest(unittest.TestCase):
             first, second = str(uuid.uuid4()), str(uuid.uuid4())
             ids = []
             for run in range(2):
-                process = subprocess.Popen([str(EXE), "serve", "--profile", "codex-routing"], cwd=root, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                process = subprocess.Popen([str(EXE), "serve", "--profile", "codex-routing"], cwd=root, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 lines = queue.Queue()
 
                 def read_lines(stream=process.stdout, target=lines):

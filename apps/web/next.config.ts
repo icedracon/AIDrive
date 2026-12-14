@@ -9,6 +9,9 @@ const staticExport = process.env.AIDRIVE_WEB_EXPORT === "1";
 const nextConfig: NextConfig = staticExport
   ? { output: "export", images: { unoptimized: true } }
   : {
+      // The /api proxy would cut request bodies at 10 MB; binary uploads go
+      // up to the API's 100 MiB ceiling (the API enforces its own limit).
+      experimental: { proxyClientMaxBodySize: 101 * 1024 * 1024 },
       async rewrites() {
         return [{ source: "/api/:path*", destination: `${apiUrl}/:path*` }];
       },

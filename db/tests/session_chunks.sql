@@ -36,7 +36,7 @@ BEGIN
             BEGIN
                 PERFORM app.add_session_events(current_setting('test.ws')::uuid,current_setting('test.sid')::uuid,jsonb_build_array(f),true);
                 RAISE EXCEPTION 'FAIL unknown provenance overwritten';
-            EXCEPTION WHEN check_violation THEN NULL;
+            EXCEPTION WHEN SQLSTATE 'AD426' THEN NULL;
             END;
             PERFORM app.authorize_session_recapture(current_setting('test.ws')::uuid,current_setting('test.sid')::uuid,NULL);
             PERFORM app.add_session_events(current_setting('test.ws')::uuid,current_setting('test.sid')::uuid,jsonb_build_array(f),true);

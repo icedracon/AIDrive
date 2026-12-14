@@ -18,6 +18,10 @@ async fn local_request(
     if let Some(origin) = origin {
         builder = builder.header("origin", origin);
     }
+    if uri.starts_with("/local/signin") {
+        // What a browser sends for a request made by the page itself.
+        builder = builder.header("sec-fetch-site", "same-origin");
+    }
     if uri == "/agent/local/claim" {
         builder = builder.header(crate::local::LOCAL_KEY_HEADER, "live-test-local-key");
     }
@@ -125,6 +129,66 @@ async fn local_trust_flow_against_live_database() {
     assert_eq!((status, body.as_str()), (StatusCode::OK, r#"{"local":true}"#));
     println!("PASS local session: forged web-page headers get no owner session; claiming needs local.key");
 
+    // Signing in from a browser that did not come with the one-time link: the
+    // page asks, a signed-in window approves, and only the page that asked
+    // receives the link.
+    let web = "localhost:3000";
+    let (status, _, _) = local_request(&state, "POST", "/local/signin", None, None, "rebound.evil.test:3000", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "DNS rebinding cannot start a sign-in");
+    let (status, started, _) = local_request(&state, "POST", "/local/signin", None, None, web, None).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let (id, poll_secret, code) = (
+        started["id"].as_str().unwrap().to_owned(),
+        started["secret"].as_str().unwrap().to_owned(),
+        started["code"].as_str().unwrap().to_owned(),
+    );
+    assert!(code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()), "a six digit code: {code}");
+    let poll_path = format!("/local/signin/{id}/status");
+    let poll = |secret: &str| Some(format!(r#"{{"secret":"{secret}"}}"#));
+    let (status, _, _) = local_request(&state, "POST", &poll_path, poll("wrong"), None, web, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "another page cannot poll this request");
+    let (_, body, _) = local_request(&state, "POST", &poll_path, poll(&poll_secret), None, web, None).await;
+    assert_eq!(body["state"].as_str(), Some("pending"));
+    let (status, _, _) = call(&state, "GET", "/local/signin/pending", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "only a signed-in owner sees requests");
+    let (status, listed, _) = call(&state, "GET", "/local/signin/pending", Some(&cookie), None).await;
+    assert!(status == StatusCode::OK && listed.contains(&id) && !listed.contains(&code), "the owner sees the request but not its code: {listed}");
+    let decision = format!("/local/signin/{id}/decision");
+    let (status, _, _) = call(&state, "POST", &decision, None, Some(&format!(r#"{{"approve":true,"code":"{code}"}}"#))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "nobody else approves");
+    let (status, _, _) = call(&state, "POST", &decision, Some(&cookie), Some(r#"{"approve":true}"#)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "approving without the typed code does nothing");
+    let wrong = if code == "000000" { "111111" } else { "000000" };
+    let (status, _, _) = call(&state, "POST", &decision, Some(&cookie), Some(&format!(r#"{{"approve":true,"code":"{wrong}"}}"#))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "approving with another code does nothing");
+
+    let (_, body, _) = local_request(&state, "POST", &poll_path, poll(&poll_secret), None, web, None).await;
+    assert_eq!(body["state"].as_str(), Some("pending"), "still waiting");
+    let (status, body, _) = call(&state, "POST", &decision, Some(&cookie), Some(&format!(r#"{{"approve":true,"code":"{} {}"}}"#, &code[..3], &code[3..]))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _, _) = call(&state, "POST", &decision, Some(&cookie), Some(r#"{"approve":false}"#)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "a decided request cannot be decided again");
+    let (_, body, _) = local_request(&state, "POST", &poll_path, poll(&poll_secret), None, web, None).await;
+    assert_eq!(body["state"].as_str(), Some("approved"), "{body}");
+    let link = body["url"].as_str().unwrap().strip_prefix("http://localhost:3000/api").unwrap().to_owned();
+    let (status, _, headers) = local_request(&state, "GET", &link, None, None, web, None).await;
+    assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::SEE_OTHER, "http://localhost:3000/"));
+    assert!(headers.contains_key("set-cookie"), "the page that asked is signed in");
+    let (_, body, _) = local_request(&state, "POST", &poll_path, poll(&poll_secret), None, web, None).await;
+    assert_eq!(body["state"].as_str(), Some("expired"), "the link is handed over once");
+    let (_, started, _) = local_request(&state, "POST", "/local/signin", None, None, web, None).await;
+    let (denied_id, denied_secret) = (started["id"].as_str().unwrap().to_owned(), started["secret"].as_str().unwrap().to_owned());
+    let (status, _, _) = call(&state, "POST", &format!("/local/signin/{denied_id}/decision"), Some(&cookie), Some(r#"{"approve":false}"#)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, body, _) = local_request(&state, "POST", &format!("/local/signin/{denied_id}/status"), poll(&denied_secret), None, web, None).await;
+    assert_eq!(body["state"].as_str(), Some("denied"));
+    for _ in 0..3 {
+        let _ = local_request(&state, "POST", "/local/signin", None, None, web, None).await;
+    }
+    let (status, _, _) = local_request(&state, "POST", "/local/signin", None, None, web, None).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "at most three requests wait at once");
+    println!("PASS sign-in by code: rebinding refused, secret-bound polling, owner-only approval, one link once, deny, request cap");
+
     let creds = r#"{"email":"second@live.test","password":"correct horse battery staple"}"#;
     let (status, _, _) = call(&state, "POST", "/auth/register", None, Some(creds)).await;
     assert_eq!(status, StatusCode::CREATED);
@@ -138,4 +202,65 @@ async fn local_trust_flow_against_live_database() {
     let (_, body, _) = call(&state, "GET", "/local/mode", None, None).await;
     assert_eq!(body, r#"{"local":false}"#, "the web app keeps the password form");
     println!("PASS local trust: claim, connect, reuse, sign-in link, refusals");
+}
+
+// The desktop's Windows notifications: the device-token routes must work as
+// the aidrive_app role (a direct read of agent_grants once returned 403 here).
+// Works on a database whose owner is already claimed.
+#[tokio::test]
+#[ignore = "needs AIDRIVE_LIVE_TEST_URL as aidrive_app (scripts/api-check.sh or a test stack)"]
+async fn desktop_handoff_notifications_against_live_database() {
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("AIDRIVE_LIVE_TEST_URL").unwrap())
+        .await
+        .unwrap();
+    let state = AppState {
+        db: Some(db.clone()),
+        web_origin: "http://localhost:3000".into(),
+        allow_signup: false,
+    };
+    let local = "127.0.0.1:8080";
+    crate::local::set_local_key_for_tests("live-test-local-key");
+    crate::local::FORCE_LOCAL_TRUST.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (device, device_hash) = secret(crate::local::DEVICE_PREFIX);
+    let (status, _, _) = local_request(&state, "POST", "/agent/local/claim",
+        Some(format!(r#"{{"token_sha256":"{device_hash}","label":"Notification test"}}"#)), None, local, None).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (agent, agent_hash) = secret("aidrive_agent_");
+    let space = format!("Notify {}", &agent_hash[..8]);
+    let (status, connected, _) = local_request(&state, "POST", "/agent/local/connect",
+        Some(format!(r#"{{"client_name":"Codex","token_sha256":"{agent_hash}","workspace_name":"{space}"}}"#)),
+        Some(&device), local, None).await;
+    assert_eq!(status, StatusCode::CREATED, "{connected}");
+    let ws = connected["workspace_id"].as_str().unwrap().to_owned();
+
+    // No sources: the handoff waits for the owner in any review mode.
+    let (status, created, _) = local_request(&state, "POST", &format!("/agent/workspaces/{ws}/handoffs"),
+        Some(format!(r#"{{"request_id":"{}","summary":"Drafted the plan.","next_step":"Check it."}}"#, request_uuid(901))),
+        Some(&agent), local, None).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["id"].as_str().unwrap().to_owned();
+
+    let (status, list, _) = local_request(&state, "GET", "/agent/local/handoffs", None, Some(&device), local, None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let ours = list["handoffs"].as_array().unwrap().iter().find(|h| h["id"] == id.as_str()).cloned()
+        .expect("the waiting handoff is listed");
+    assert_eq!(ours["agent_name"], "Codex");
+    assert_eq!(ours["workspace_name"], space.as_str());
+    assert_eq!(ours["stale"], false);
+
+    let (status, _, _) = local_request(&state, "GET", "/agent/local/handoffs", None, Some(&agent), local, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "an assistant key is not the owner's device");
+
+    let decide = format!("/agent/local/handoffs/{id}/decision");
+    let (status, decided, _) = local_request(&state, "POST", &decide,
+        Some(format!(r#"{{"workspace_id":"{ws}","decision":"approved"}}"#)), Some(&device), local, None).await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    let (status, _, _) = local_request(&state, "POST", &decide,
+        Some(format!(r#"{{"workspace_id":"{ws}","decision":"approved"}}"#)), Some(&device), local, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "decided once");
+    let (_, list, _) = local_request(&state, "GET", "/agent/local/handoffs", None, Some(&device), local, None).await;
+    assert!(list["handoffs"].as_array().unwrap().iter().all(|h| h["id"] != id.as_str()));
+    crate::local::FORCE_LOCAL_TRUST.store(false, std::sync::atomic::Ordering::SeqCst);
 }

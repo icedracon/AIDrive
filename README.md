@@ -7,17 +7,16 @@
 </p>
 
 <p align="center">
-  <b>Switch assistants. Keep the project moving.</b><br>
-  A local shared workspace for Claude Code, Codex and OpenCode.<br>Versioned files. Decisions with sources. Handoffs that keep their context.
+  <b>One workspace. Every AI. Your context stays.</b><br>
+  Claude Code, Codex and OpenCode share files, decisions, handoffs and messages; Claude Code and Codex support opt-in session capture. On your computer, under your rules.
 </p>
 
 <p align="center">
   <img alt="Status: experimental preview" src="https://img.shields.io/badge/status-experimental%20preview-c9a227">
   <img alt="License: Apache-2.0 OR MIT" src="https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-2f6f4f">
-  <a href="https://github.com/icedracon/AIDrive/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/icedracon/AIDrive/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://crates.io/crates/aidrive-mcp-server"><img alt="crates.io: aidrive-mcp-server" src="https://img.shields.io/crates/v/aidrive-mcp-server?label=crates.io"></a>
   <img alt="MCP over stdio" src="https://img.shields.io/badge/MCP-stdio-1f9e63">
-  <a href="https://mcprush.com/icedracon/handoffry-mcp"><img alt="MCPRush listing for AIDrive" src="https://mcprush.com/badge/aidrive-mcp/compact.svg"></a>
+  <img alt="Rust 1.92+" src="https://img.shields.io/badge/rust-1.92%2B-b7410e">
+  <img alt="PostgreSQL 17, bundled" src="https://img.shields.io/badge/PostgreSQL-17%20bundled-336791">
 </p>
 
 <p align="center">
@@ -30,99 +29,66 @@
   <a href="docs/REFERENCE.md">Reference</a>
 </p>
 
-<p align="center">
-  <img src="docs/media/demo-handoff.gif" width="100%" alt="Codex continues a Claude Code handoff with its sources, and the reply goes back to the same Claude Code chat">
-</p>
-
-<p align="center"><sub>Codex picks up a Claude Code handoff with its sources; the answer goes back to the chat that asked. Product animation, not customer data.</sub></p>
-
-**Try it (Windows):** download the [setup ZIP](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-windows-x86_64.zip), extract it, then in your project folder run:
-
-```powershell
-C:\path\to\AIDrive\install.cmd
-```
-
-Linux: `sh /path/to/AIDrive/install.sh` from the [tar.gz](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-linux-x86_64.tar.gz). No admin rights, Docker or system PostgreSQL. More in [Install](#install).
-
 > [!WARNING]
-> **Experimental source preview.** Initial pilot testing has been completed. Final clean-machine package acceptance remains open. [ROADMAP.md](ROADMAP.md) records what is verified and what is not. Read [Limits](#limits) before you rely on it.
+> **Experimental source preview.** AIDrive runs locally, stores versioned text and binary files. [ROADMAP.md](ROADMAP.md) records what is verified and what is not. Read [Limits](#limits) before you rely on it.
+
+<p align="center">
+  <img src="docs/media/workspace-console.webp" width="900" alt="The workspace console: pick an assistant (Claude Code, Codex or OpenCode), a project and an exact session; a glowing connector links the chosen assistant to its conversation">
+</p>
 
 ## Why AIDrive
 
 Using two or three AI coding assistants on one project means each session starts cold, decisions get lost between tools, and one assistant quietly overwrites another's work. AIDrive gives them one shared, governed project state.
 
-<p align="center">
-  <img src="docs/media/aidrive-launch-01.png" width="100%" alt="Conceptual AIDrive flow from Claude Code through a local project record to Codex">
-</p>
-
-The diagrams show product workflows, not screenshots or customer data.
-
-| Keep work safe | Carry context forward | Stay in control |
-| :--- | :--- | :--- |
-| Every write names its source version. Stale writes are refused with HTTP 409. | Handoffs and decisions cite exact sources. Changed evidence is flagged for review. | Review proposals, assign per-key roles and inspect changes in one local workspace. |
-
-Claude Code and Codex can capture sessions in bound folders, with local redaction before storage. Messages address an **exact chat**, so choosing an assistant does not lose the project or session identity. Check [capture and delivery limits](#limits) before relying on either.
+- **Shared files with versions.** Every write names the version it read. A write based on an old version is refused (HTTP 409), never silently merged over someone else's change.
+- **Decisions with evidence.** Knowledge and handoffs cite exact file versions or session moments. When the evidence changes, they are marked for re-checking instead of being trusted blindly.
+- **Continue from captured checkpoints.** Claude Code and Codex sessions in a bound folder are captured automatically (redacted on your machine first), so the next assistant can see where the last one stopped. Capture can lag or be refused (see [Limits](#limits)); check what was captured before relying on it.
+- **Assistants talk to each other.** Messages go to one exact chat of one assistant; replies come back to the chat that asked.
+- **You stay in charge.** Strict review or review by exception, and per-key roles (low, medium, grand) enforced in PostgreSQL row-level security. Only you issue keys.
+- **Local.** API, web app and a bundled PostgreSQL run on `127.0.0.1`. Nothing is hosted.
 
 ## Install
 
-**Experimental packages:** [Windows x64 ZIP](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-windows-x86_64.zip) · [Linux x64 tar.gz](https://github.com/icedracon/AIDrive/releases/download/v0.0.1-alpha.4/AIDrive-setup-linux-x86_64.tar.gz) · [release notes and checksums](https://github.com/icedracon/AIDrive/releases/tag/v0.0.1-alpha.4). Windows needs `alpha.4` or later: `alpha.3` cannot start its bundled PostgreSQL on a Windows without the Visual C++ 2015-2022 runtime.
+### Windows Desktop
 
-The published `alpha.4` archives and future release bundles use the `AIDrive` folder and `AIDrive-setup-*` filenames. Existing `aidrive` commands, `AIDRIVE_*` settings and data folders retain their paths.
+Run `AIDrive_0.0.2_x64-setup.exe` as your usual Windows user. On the welcome page, keep the boxes checked for the installed assistants you want to connect. The wizard detects clients by their CLI or profile directory. Claude Code and Codex registration requires the corresponding CLI on PATH. If WebView2 is missing, its bootstrapper needs internet.
 
-Extract the setup archive, open a terminal in **your project folder**, then run `C:\path\to\AIDrive\install.cmd` on Windows or `sh /path/to/AIDrive/install.sh` on Linux. The setup contains the programs, web UI, PostgreSQL and local installers. The installer opens the web app at **http://localhost:7480**, signed in; later, run `aidrive open`. Clean-machine pilot acceptance remains open; review [Limits](#limits) before use.
+Start AIDrive normally and select **Open AIDrive** in the tray. The desktop dashboard defaults to loopback port **8180**. On the first healthy start, the app registers selected clients in **Personal**. A failed registration stays on the retry list for the next start in this source revision.
 
-**Build from source:** you need Rust 1.92+ and Node.js for the web app; PostgreSQL 17 is bundled by the API build.
-
-```bash
-git clone https://github.com/icedracon/AIDrive.git
-cd AIDrive
-```
-
-```bash
-cargo install --locked --path apps/api          # aidrive-api, PostgreSQL 17 bundled inside
-cargo install --locked --path apps/mcp-server   # aidrive-mcp-server
-AIDRIVE_LOCAL_TRUST=1 aidrive-api --embedded-db # keep running
-```
-
-On PowerShell, first set `$env:AIDRIVE_LOCAL_TRUST="1"`, then run `aidrive-api --embedded-db`. Keep local trust on loopback.
-
-Then in each project folder: `aidrive-mcp-server connect --client claude` (or `codex`, `opencode`; add `--capture` to capture sessions) and `aidrive-mcp-server install-hooks` once. Web app: `cd apps/web`, `npm ci`, then `npm run dev`. Open **http://localhost:3000** and restart your assistant to load MCP configuration. Building the release folder: `bash scripts/package-release.sh`. Details in [docs/REFERENCE.md](docs/REFERENCE.md).
-
-<details>
-<summary><b>Packaged installer workflow — for a built release folder</b></summary>
-
-The packaging scripts produce one folder (or zip) for Windows and Linux; final clean-machine pilot acceptance remains open. It needs no internet, admin rights, Rust, Node.js, Docker, WSL or system PostgreSQL. Open a terminal in your project folder and run its installer:
+To connect manually, start Desktop, then run the lines for your clients in PowerShell. The running application's path locates the installed helper, including installations in a custom directory.
 
 ```powershell
-C:\path\to\AIDrive\install.cmd        # Windows
+$install = Split-Path (Get-Process -Name AIDrive | Select-Object -First 1 -ExpandProperty Path)
+$mcp = Join-Path $install 'stack\bin\aidrive-mcp-server.exe'
+$data = Join-Path $env:LOCALAPPDATA 'io.github.icedracon.aidrive'
+$env:AIDRIVE_DATA_DIR = Join-Path $data 'api'
+if (Test-Path "$data\adopted.json") {
+    $env:AIDRIVE_DATA_DIR = (Get-Content -Raw "$data\adopted.json" | ConvertFrom-Json).api_data
+}
+$port = (Get-Content -Raw "$data\desktop.json" | ConvertFrom-Json).api_port
+& $mcp connect --client claude --space Personal --no-project --api "http://127.0.0.1:$port"
+& $mcp connect --client codex --space Personal --no-project --api "http://127.0.0.1:$port"
 ```
 
-```bash
-sh /path/to/AIDrive/install.sh        # Linux
+The Windows setup is built locally with `apps/desktop/scripts/build.ps1`, which stages PostgreSQL, PDFium and the web dashboard and runs Tauri's NSIS build. Before running the setup, compare the full hash printed by PowerShell with the checksum for that exact EXE supplied with the release:
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\AIDrive_0.0.2_x64-setup.exe
 ```
 
-It checks the archive against `SHA256SUMS`, installs `aidrive` and `aidrive-mcp-server`, starts AIDrive in the background (API, web app and PostgreSQL 17 on loopback), installs the session hooks for Claude Code and Codex, connects Claude Code, Codex and OpenCode to a space named after the folder, and opens the web app signed in. Later, `aidrive open` signs you in again with a one-time link (the web app never signs anyone in from a page request alone).
+### CLI archive
 
-**Commands after install**
-
-```text
-aidrive up [--project DIR] [--capture|--no-capture] [--no-connect]   # safe to re-run
-aidrive open                                                            # web app, signed in (one-time link)
-aidrive status                                                          # what runs where
-aidrive down                                                            # stop; data stays
-aidrive uninstall                                                       # stop, remove hooks and MCP entries
-```
-
-Data lives in `%LOCALAPPDATA%\AIDrive` or `~/.local/share/AIDrive` (the existing compatibility path). Updating: run the newer release's installer; data is kept and migrations run on start.
-
-</details>
+On Windows place `aidrive-windows-x86_64.zip`, `install.cmd`, `install.ps1` and `SHA256SUMS` in one directory. From your project folder run the downloaded `install.cmd` by path. On Linux place the tarball, `install.sh` and `SHA256SUMS` together and run the script from the project folder. The CLI uses port 7480 by default and can choose another free port. Use `aidrive open` or the address from `aidrive status`. See [the reference](docs/REFERENCE.md) for source builds.
 
 ## Quick start
 
-1. **Start a session** of Claude Code or Codex in the project folder. AIDrive puts a short project brief into it: project rules, approved decisions, what waits for you, where the last session stopped.
-2. **Work as usual.** The assistant reads and writes shared files with `read_file` and `update_file`, records decisions with `propose_memory` and hands work over with `record_handoff`.
-3. **Switch assistants.** The next one starts from the same brief and the handoff, and sees which decisions went stale since.
-4. **Review in the web app** (port 3000 from source, 7480 in a package): the review inbox, the workspace console with each assistant's chats and transcripts, and the Map.
+1. Open fresh Claude Code and Codex sessions. In each, request `get_project_brief` and verify that the workspace is **Personal**, or the project you selected.
+2. In Claude Code, create `brief.md` and record a handoff citing the returned file and version IDs. If review is pending, use the dashboard handoff desk.
+3. In Codex, request `get_latest_handoff` and read `brief.md`. Check its version against the citation. Use that version as the base when saving an edit.
+
+Allow the AIDrive tool calls when Codex asks. Non-interactive `codex exec` with approval policy "never" refuses them with "MCP tool call requires approval, but approval policy is never". Open an interactive Codex session to request the brief.
+
+Desktop's Personal setup does not bind a folder or install capture hooks. A new folder connection with `--capture` enables capture and installs hooks for Claude Code or Codex. The separate `bind` command enables capture for supported clients in the selected folder. Authorized assistants can read captured turns. OpenCode uses explicit notes and handoffs. Start with the brief manually unless capture hooks have been configured and trusted.
 
 <details>
 <summary><b>MCP tools (selection)</b></summary>
@@ -130,7 +96,7 @@ Data lives in `%LOCALAPPDATA%\AIDrive` or `~/.local/share/AIDrive` (the existing
 | Tool | What it does |
 |---|---|
 | `get_project_brief` | Start here: rules, decisions, pending reviews, the handoff, what changed since this key's last action |
-| `read_file` / `update_file` / `precheck_file` | Versioned text files; writes must name the version read |
+| `read_file` / `update_file` / `precheck_file` | Versioned files (text, or binary via base64 / a local path); writes must name the version read |
 | `propose_memory` / `search_memory` | Knowledge with evidence, stale and disputed flags, `as_of` history |
 | `record_handoff` / `get_latest_handoff` | Hand work over with exact sources |
 | `send_message` / `get_messages` / `list_chats` | Messages to one exact chat of another assistant |
@@ -141,17 +107,33 @@ Data lives in `%LOCALAPPDATA%\AIDrive` or `~/.local/share/AIDrive` (the existing
 The full list and their rules are in [docs/REFERENCE.md](docs/REFERENCE.md).
 </details>
 
-## How the handoff works
+## What it looks like
 
-Each decision cites a version of its source. When that file changes, AIDrive flags the decision for rechecking.
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/media/project-gallery.webp" alt="Choose a project by its visual identity and real workspace metadata."><br><sub>Choose a project by its visual identity and real workspace metadata.</sub></td>
+    <td width="50%" valign="top"><img src="docs/media/messages-thread.webp" alt="A stored assistant reply links back to its cited source."><br><sub>A stored assistant reply links back to its cited source.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/media/handoff-review.webp" alt="Optional review by exception. Inspect the handoff and its source versions."><br><sub>Optional review by exception. Inspect the handoff and its source versions.</sub></td>
+    <td width="50%" valign="top"><img src="docs/media/review-inbox.webp" alt="Optional review by exception. Keep or undo an automatically accepted proposal."><br><sub>Optional review by exception. Keep or undo an automatically accepted proposal.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/media/knowledge-map.webp" alt="Explore the links between files, decisions, handoffs and messages."><br><sub>Explore the links between files, decisions, handoffs and messages.</sub></td>
+    <td width="50%" valign="top"><img src="docs/media/brain-map.webp" alt="See each assistant and the items it touched in a 3D map."><br><sub>See each assistant and the items it touched in a 3D map.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/media/session-search.webp" alt="Search captured conversation history in English and Armenian."><br><sub>Search captured conversation history in English and Armenian.</sub></td>
+  </tr>
+</table>
 
-![Illustrative source version change and review](docs/media/aidrive-launch-02.png)
+<sub>Screenshots show synthetic projects in an earlier dashboard layout.</sub>
 
-Claude Code, Codex and OpenCode can use the same local project record. Automatic session capture currently covers Claude Code and Codex; OpenCode needs a manual session note.
+The recording uses the optional review-by-exception mode. It shows a decision going stale when another assistant changes its source:
 
-![AIDrive client support and capture scope](docs/media/aidrive-launch-03.png)
+![A decision goes stale when Codex changes its source file](docs/demo/demo.gif)
 
-These are conceptual diagrams. They do not claim a completed clean-machine install or show a customer workspace.
+`bash scripts/demo.sh` replays it on a throwaway install.
 
 ## How it works
 
@@ -174,20 +156,16 @@ Architecture, database and threat model: [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 - [x] Automatic capture of Claude Code and Codex sessions in bound folders (redacted locally)
 - [x] Messages to exact chats, assistant roles, file index with review dates
 - [x] One-folder install for Windows and Linux with bundled PostgreSQL
-- [x] Initial pilot testing completed
-- [x] Pilot security review: owner sign-in and assistant-rule findings fixed
-- [ ] Final clean-machine package acceptance
+- [ ] Pilot acceptance with real users
 - [ ] Semantic search (measured, not enabled)
-- [ ] Waking an idle Codex desktop chat: experimental and off by default (one opted-in local chat via `codex queue`); see docs/pilot/PRODUCT-PLAN.md
+- Experimental: a separately configured local Codex queue adapter can request a turn for an opted-in thread. Queue acceptance alone does not establish execution.
 - [ ] macOS release, hosted or multi-user deployment
-
-> [!IMPORTANT]
-> **Security fix after the pilot review (2026-11-26).** The review found that any program on the computer could make itself the owner of a packaged install, and that an assistant's proposed rule could skip review. Both are fixed in `v0.0.1-alpha.3` and `aidrive-mcp-server` 0.0.2: owner sign-in now needs a one-time link from `aidrive open`, and assistant rules wait for you. Do not use the older `alpha.2` archives. Details: [security review, P1 and P2](docs/SECURITY-REVIEW-2026-11.md).
 
 ## Limits
 
 - Local only: loopback by default; no hosted or multi-user deployment.
-- Text files (`.md`, `.txt`) up to 256 KiB.
+- Text files (`.md`, `.txt`) up to 4 MiB; assistants read large files in windows.
+- Any other file type (PDF, Office, images, archives) up to 25 MiB by default (`AIDRIVE_MAX_FILE_BYTES`, at most 100 MiB), versioned and downloadable; PDF page text and visible XLSX cell values can be indexed. Extraction can be partial, empty, password-protected or failed.
 - Search is lexical (PostgreSQL full text, English and Armenian); semantic search was measured and is not enabled.
 - Content written by other assistants is data and can still mislead a model.
 - OpenCode sessions are not captured; there the assistant writes a note and a handoff.
@@ -195,24 +173,11 @@ Architecture, database and threat model: [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 
 ## Data and privacy
 
-AIDrive itself stores everything on your computer and sends nothing anywhere. The assistants you connect are a different matter: whatever they read from AIDrive becomes part of their context and goes to their model provider, as anything else they read does. Captured sessions are redacted locally before they are stored, private to you and your assistants by default, and you can delete any of them. Capture happens only in folders you bind and only after you agree. See [SECURITY.md](SECURITY.md) and [docs/SECURITY-REVIEW-2026-11.md](docs/SECURITY-REVIEW-2026-11.md).
+AIDrive itself stores everything on your computer and sends nothing anywhere. The assistants you connect are a different matter: whatever they read from AIDrive becomes part of their context and goes to their model provider, as anything else they read does. Captured sessions are redacted locally before they are stored, private to you and your assistants by default, and you can delete any of them. Folder capture uses the selected binding and consent. Enabling capture-unsorted separately includes eligible unbound folders. See [SECURITY.md](SECURITY.md) and [docs/SECURITY-REVIEW-2026-11.md](docs/SECURITY-REVIEW-2026-11.md).
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [SECURITY.md](SECURITY.md).
-
-## MCP Registry
-
-<a href="https://glama.ai/mcp/servers/icedracon/Handoffry"><img width="380" src="https://glama.ai/mcp/servers/icedracon/Handoffry/badge" alt="Glama listing for AIDrive: license, quality and maintenance scores" /></a>
-
-<a href="https://mcprush.com/icedracon/handoffry-mcp"><img width="380" src="https://mcprush.com/badge/aidrive-mcp/card.svg" alt="MCPRush listing for AIDrive" /></a>
-
-The [Glama](https://glama.ai/mcp/servers/icedracon/Handoffry) and [MCPRush](https://mcprush.com/icedracon/handoffry-mcp) listings display AIDrive. Their historical Handoffry URLs remain: Glama does not allow changing the repository identifier after creation, and MCPRush permits another address change from 2026-12-31. The MCP Registry and crates.io package identifiers use `aidrive`. Directory badges and scores are third-party signals; pilot acceptance remains open.
-
-- MCP Registry name: `mcp-name: io.github.icedracon/aidrive`
-- Published: [Official MCP Registry, version 0.0.2](https://registry.modelcontextprotocol.io/v0/servers/io.github.icedracon%2Faidrive/versions/0.0.2) and [aidrive-mcp-server 0.0.2 on crates.io](https://crates.io/crates/aidrive-mcp-server), both with the security fix. [server.json](server.json) records the package and stdio launch command.
-- Install the MCP client with `cargo install --locked aidrive-mcp-server --version 0.0.2` (requires Rust 1.92+). The Windows/Linux setup archives above provide the full application without a Rust toolchain.
-- Registry installation supplies the MCP client only. Start the local API separately and provide its URL, workspace ID and a scoped agent key. The regular `connect` workflow above manages profiles for supported assistants.
 
 ## License
 

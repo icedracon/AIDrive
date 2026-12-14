@@ -5,7 +5,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${AIDRIVE_TEST_CLUSTER:?Private test cluster required}"
-[[ "$PGHOST" == "$AIDRIVE_TEST_CLUSTER" && -f "$PGHOST/.aidrive-private" ]]
+[[ -f "$AIDRIVE_TEST_CLUSTER/.aidrive-private" && ( "$PGHOST" == "$AIDRIVE_TEST_CLUSTER" || ( -n "${AIDRIVE_TEST_CLUSTER_NATIVE:-}" && "$PGHOST" == 127.0.0.1 ) ) ]]
 export AIDRIVE_MIGRATOR="${AIDRIVE_MIGRATOR:-$root/target/debug/aidrive-db}"
 export AIDRIVE_APP_PASSWORD="$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')"
 
@@ -51,6 +51,15 @@ echo 'ALL READINESS CHECKS PASSED'
 bash "$root/scripts/db-setup.sh" aidrive_local >/dev/null
 if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@localhost/aidrive_local?$socket"     cargo test --locked -q -p aidrive-api -- --ignored --exact tests::local_trust_flow_against_live_database --nocapture 2>&1)"; then
     echo 'FAIL local trust flow' >&2
+    tail -n 30 <<<"$out" >&2
+    exit 1
+fi
+grep '^PASS' <<<"$out"
+bash "$root/scripts/db-setup.sh" aidrive_members >/dev/null
+if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@localhost/aidrive_members?$socket" \
+    AIDRIVE_FIXTURE_ADMIN_URL="postgres://postgres:$PGPASSWORD@localhost/aidrive_members?$socket" \
+    cargo test --locked -q -p aidrive-api -- --ignored --exact tests::members_flow_against_live_database --nocapture 2>&1)"; then
+    echo 'FAIL members flow' >&2
     tail -n 30 <<<"$out" >&2
     exit 1
 fi
@@ -128,6 +137,12 @@ if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@
     exit 1
 fi
 grep '^PASS' <<<"$out"
+if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@localhost/aidrive_ready?$socket"     AIDRIVE_FIXTURE_ADMIN_URL="postgres://postgres:$PGPASSWORD@localhost/aidrive_ready?$socket"     cargo test --locked -q -p aidrive-api -- --ignored --exact tests::chat_claim_leases_against_live_database --nocapture 2>&1)"; then
+    echo 'FAIL chat claim leases' >&2
+    tail -n 30 <<<"$out" >&2
+    exit 1
+fi
+grep '^PASS' <<<"$out"
 if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@localhost/aidrive_ready?$socket" \
     cargo test --locked -q -p aidrive-api -- --ignored --exact tests::file_index_flow_against_live_database --nocapture 2>&1)"; then
     echo 'FAIL file index flow' >&2
@@ -174,6 +189,27 @@ if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@
     exit 1
 fi
 grep '^PASS' <<<"$out"
+if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@localhost/aidrive_ready?$socket"     cargo test --locked -q -p aidrive-api -- --ignored --exact tests::binary_files_flow_against_live_database --nocapture 2>&1)"; then
+    echo 'FAIL binary file flow' >&2
+    tail -n 30 <<<"$out" >&2
+    exit 1
+fi
+grep '^PASS' <<<"$out"
+# PDF/XLSX text needs the built helper and PDFium (AIDRIVE_PDFIUM_DLL).
+extract_bin="$root/target/debug/aidrive-extract"
+[[ -f "$extract_bin.exe" ]] && extract_bin="$extract_bin.exe"
+if [[ -n "${AIDRIVE_PDFIUM_DLL:-}" && -f "${AIDRIVE_PDFIUM_DLL}" && -f "$extract_bin" ]]; then
+    if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@localhost/aidrive_ready?$socket" \
+        AIDRIVE_EXTRACT_BIN="$extract_bin" \
+        cargo test --locked -q -p aidrive-api -- --ignored --exact tests::text_extraction_against_live_database --nocapture 2>&1)"; then
+        echo 'FAIL text extraction flow' >&2
+        tail -n 30 <<<"$out" >&2
+        exit 1
+    fi
+    grep '^PASS' <<<"$out"
+else
+    echo 'SKIP text extraction flow: build aidrive-extract and set AIDRIVE_PDFIUM_DLL to pdfium.dll'
+fi
 if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@localhost/aidrive_ready?$socket"     cargo test --locked -q -p aidrive-api -- --ignored --exact tests::agent_files_flow_against_live_database --nocapture 2>&1)"; then
     echo 'FAIL agent file flow' >&2
     tail -n 30 <<<"$out" >&2
@@ -202,6 +238,7 @@ fi
 grep '^PASS' <<<"$out"
 
 if ! out="$(AIDRIVE_CHUNKS_TEST_DB="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@localhost/aidrive_ready?$socket" \
+    AIDRIVE_FIXTURE_ADMIN_URL="postgres://postgres:$PGPASSWORD@localhost/aidrive_ready?$socket" \
     cargo test --locked -q -p aidrive-api -- --ignored --exact sessions::tests::lossless_chunks_through_http_router --nocapture 2>&1)"; then
     echo 'FAIL lossless session chunks HTTP flow' >&2
     tail -n 25 <<<"$out"
@@ -216,3 +253,16 @@ if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@
     exit 1
 fi
 grep '^PASS' <<<"$out"
+
+# Each of these gets its own database, so rows from earlier flows cannot affect it.
+for t in observed_claude_capacity role_requests session_move; do
+    bash "$root/scripts/db-setup.sh" "aidrive_$t" >/dev/null
+    if ! out="$(AIDRIVE_LIVE_TEST_URL="postgres://aidrive_app:$AIDRIVE_APP_PASSWORD@localhost/aidrive_$t?$socket" \
+        AIDRIVE_FIXTURE_ADMIN_URL="postgres://postgres:$PGPASSWORD@localhost/aidrive_$t?$socket" \
+        cargo test --locked -q -p aidrive-api -- --ignored --exact "tests::${t}_against_live_database" --nocapture 2>&1)"; then
+        echo "FAIL $t flow" >&2
+        tail -n 30 <<<"$out" >&2
+        exit 1
+    fi
+    grep '^PASS' <<<"$out"
+done

@@ -10,6 +10,14 @@ ignore = [
 
 [licenses]
 confidence-threshold = 0.9
+exceptions = [
+    # Brought in by Tauri (desktop app only); accepted by the owner 2026-12-08.
+    { allow = ["MPL-2.0"], crate = "option-ext" },
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
+    { allow = ["MPL-2.0"], crate = "selectors" },
+]
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",

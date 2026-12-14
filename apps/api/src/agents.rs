@@ -12,7 +12,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-const PREFIX: &str = "aidrive_agent_";
+pub const PREFIX: &str = "aidrive_agent_";
 // Roles (migration 0021): files:write = low, review:accept = medium, grand = grand.
 // Only a person who owns the space issues them, from the web app or by
 // approving a pairing request.

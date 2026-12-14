@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 
 pub const MODES: [&str; 2] = ["exceptions", "strict"];
-pub const NEW_SPACE_MODE: &str = "exceptions";
+// New spaces start strict: every handoff and lasting fact waits for the owner
+// (the product promises it). Review by exception is opt-in per space.
+pub const NEW_SPACE_MODE: &str = "strict";
 
 // Why a proposal waits for the owner. Mirrors app.auto_accept_item.
 pub fn item_reasons(

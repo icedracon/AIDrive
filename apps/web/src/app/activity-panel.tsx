@@ -13,7 +13,8 @@ type Event = {
 };
 
 function who(e: Event) {
-  if (e.agent_name && !e.kind.startsWith("agent.")) return { name: e.agent_name, detail: `AI · key from ${e.actor_email ?? "owner"}`, ai: true };
+  const byPerson = e.kind.startsWith("agent.") || ["role.approved", "role.denied", "role.revoked"].includes(e.kind);
+  if (e.agent_name && !byPerson) return { name: e.agent_name, detail: `AI · key from ${e.actor_email ?? "owner"}`, ai: true };
   return { name: e.actor_email ?? "Owner or system", detail: "Person", ai: false };
 }
 
@@ -39,6 +40,12 @@ function what(e: Event) {
     case "agent.issued": return `issued the AI key “${e.agent_name}” (${s})`;
     case "agent.revoked": return `AI key “${e.agent_name}” was revoked`;
     case "message.sent": return `sent a message: “${s}”`;
+    case "role.requested": return `asked for a higher role: ${s}`;
+    case "role.approved": return `approved ${e.agent_name}’s role request: ${s}`;
+    case "role.denied": return `denied ${e.agent_name}’s role request: ${s}`;
+    case "role.request_expired": return `had a role request expire unanswered: ${s}`;
+    case "role.ended": return `had a temporary role end: ${s}`;
+    case "role.revoked": return `revoked ${e.agent_name}’s temporary role: ${s}`;
     default: return e.kind;
   }
 }

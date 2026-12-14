@@ -1,0 +1,22 @@
+[package]
+name = "aidrive-extract"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "AIDrive text extraction helper: reads the text of one PDF or XLSX file within fixed limits and prints it as JSON."
+readme = "../../README.md"
+keywords = ["pdf", "xlsx", "text-extraction", "aidrive"]
+categories = ["text-processing"]
+publish = false
+
+[dependencies]
+calamine = { version = "=0.40.0", default-features = false }
+zip = { version = "=9.9.0", default-features = false }
+# thread_safe: without it 0.9.7 never calls FPDF_InitLibrary and crashes on the first page.
+pdfium-render = { version = "=0.9.7", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+serde = { workspace = true }
+serde_json = "=1.0.157"

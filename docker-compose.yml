@@ -4,8 +4,9 @@ services:
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      AIDRIVE_APP_PASSWORD: aidrive
+      # Disposable local development defaults. Set both passwords before creating a persistent volume.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      AIDRIVE_APP_PASSWORD: ${AIDRIVE_APP_PASSWORD:-aidrive}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:

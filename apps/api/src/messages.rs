@@ -552,6 +552,23 @@ struct ClaimRequest {
     // true when the claim wakes the chat (or continues its turn) by itself.
     #[serde(default)]
     wake: bool,
+    // Hold the messages for this chat (10..600 s) until /claim/ack instead
+    // of marking them delivered; unacked, they are handed out again.
+    lease_seconds: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AckRequest {
+    lease_id: String,
+}
+
+fn retrieved(workspace: String, chat: String, ids: Vec<String>) {
+    if !ids.is_empty() {
+        tokio::task::spawn_blocking(move || {
+            crate::codex_queue::cancel_retrieved(&workspace, &chat, &ids)
+        });
+    }
 }
 
 // A chat takes the messages that are for it (atomically: one chat per key).
@@ -563,27 +580,72 @@ async fn claim(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     ids(&[&workspace, &chat])?;
     let mut tx = access(&state, &principal, &workspace, false).await?;
-    let claimed: serde_json::Value =
-        sqlx::query_scalar("SELECT app.claim_chat_messages($1::uuid, $2::uuid, $3)")
+    let claimed: serde_json::Value = match body.lease_seconds {
+        None => sqlx::query_scalar("SELECT app.claim_chat_messages($1::uuid, $2::uuid, $3)")
             .bind(&workspace)
             .bind(&chat)
-            .bind(body.wake)
+            .bind(body.wake),
+        Some(seconds) => {
+            sqlx::query_scalar("SELECT app.claim_chat_messages($1::uuid, $2::uuid, $3, $4)")
+                .bind(&workspace)
+                .bind(&chat)
+                .bind(body.wake)
+                .bind(seconds.clamp(10, 600) as i32)
+        }
+    }
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(chat_error)?;
+    tx.commit().await.map_err(db_error)?;
+    if body.lease_seconds.is_none() {
+        let ids: Vec<String> = claimed["messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| m["id"].as_str().map(str::to_owned))
+            .collect();
+        retrieved(workspace, chat, ids);
+    }
+    Ok(Json(claimed))
+}
+
+// The client pushed a leased claim into its chat: record the delivery.
+async fn ack_claim(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path((workspace, chat)): Path<(String, String)>,
+    Json(body): Json<AckRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    ids(&[&workspace, &chat])?;
+    if !is_uuid(&body.lease_id) {
+        return Err(ApiError(StatusCode::NOT_FOUND, "unknown_lease"));
+    }
+    let mut tx = access(&state, &principal, &workspace, false).await?;
+    let acked: serde_json::Value =
+        sqlx::query_scalar("SELECT app.ack_chat_claim($1::uuid, $2::uuid, $3::uuid)")
+            .bind(&workspace)
+            .bind(&chat)
+            .bind(&body.lease_id)
             .fetch_one(&mut *tx)
             .await
-            .map_err(chat_error)?;
+            .map_err(
+                |e| match e.as_database_error().and_then(|d| d.code()).as_deref() {
+                    Some("AD424") => ApiError(StatusCode::NOT_FOUND, "unknown_lease"),
+                    Some("AD425") => ApiError(StatusCode::CONFLICT, "lease_reclaimed"),
+                    _ => chat_error(e),
+                },
+            )?;
     tx.commit().await.map_err(db_error)?;
-    let ids: Vec<String> = claimed["messages"]
+    let ids: Vec<String> = acked["delivered"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|m| m["id"].as_str().map(str::to_owned))
+        .filter_map(|m| m.as_str().map(str::to_owned))
         .collect();
-    if !ids.is_empty() {
-        tokio::task::spawn_blocking(move || {
-            crate::codex_queue::cancel_retrieved(&workspace, &chat, &ids)
-        });
+    if acked["already_acked"] != true {
+        retrieved(workspace, chat, ids);
     }
-    Ok(Json(claimed))
+    Ok(Json(acked))
 }
 
 pub fn routes() -> Router<AppState> {
@@ -598,4 +660,8 @@ pub fn routes() -> Router<AppState> {
         .merge(shared("/agent/workspaces/{id}"))
         .route("/agent/workspaces/{id}/chats", post(register_chat))
         .route("/agent/workspaces/{id}/chats/{chat}/claim", post(claim))
+        .route(
+            "/agent/workspaces/{id}/chats/{chat}/claim/ack",
+            post(ack_claim),
+        )
 }
