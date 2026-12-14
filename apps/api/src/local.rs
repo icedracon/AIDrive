@@ -661,9 +661,7 @@ async fn signin_decision(
         error
     };
     let (code, code_hash) = new_token();
-    let mut tx = scoped(pool(&state)?, &owner.id, None)
-        .await
-        .map_err(undo)?;
+    let mut tx = scoped(pool(&state)?, &owner.id, None).await.map_err(undo)?;
     let issued: bool = sqlx::query_scalar("SELECT app.issue_local_login_self($1)")
         .bind(code_hash)
         .fetch_one(&mut *tx)
