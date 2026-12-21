@@ -40,10 +40,10 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 # Same pin as apps/api: the device token is sent as its SHA-256, like aidrive-mcp-server does.
-sha2 = "=0.10.9"
+sha2 = "=0.11.3"
 # Windows notifications with buttons (role requests). Already in the tree
 # through Tauri at this version; only these binding features are added.
-windows = { version = "=0.62.2", features = ["Foundation", "Data_Xml_Dom", "UI_Notifications"] }
+windows = { version = "=0.101.0", features = ["Foundation", "Data_Xml_Dom", "UI_Notifications"] }
 
 [profile.release]
 lto = "thin"
