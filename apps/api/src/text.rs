@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 /// shown; changing the helper's behaviour means a new profile.
 pub const PROFILE: &str = "pdfium-8206+calamine-0.40+l1";
 const DEADLINE: Duration = Duration::from_secs(20);
+#[cfg(windows)]
 const MEMORY_LIMIT: usize = 384 * 1024 * 1024;
 const MAX_OUTPUT: usize = 8 * 1024 * 1024;
 const MAX_UNITS: usize = 2_000;
