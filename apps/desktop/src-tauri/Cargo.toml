@@ -1,6 +1,6 @@
 [package]
 name = "aidrive-desktop"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
 rust-version = "1.92"
 license = "Apache-2.0 OR MIT"

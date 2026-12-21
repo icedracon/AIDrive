@@ -1,9 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/banner-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/media/banner-light.svg">
-    <img alt="AIDrive: one governed workspace for Claude Code, Codex and OpenCode" src="docs/media/banner-light.svg" width="100%">
-  </picture>
+  <img alt="AIDrive. One drive for your AI team. Files, versions and handoffs on your PC." src="docs/media/aidrive-cat.png" width="100%">
 </p>
 
 <p align="center">
@@ -51,7 +47,7 @@ Using two or three AI coding assistants on one project means each session starts
 
 ### Windows Desktop
 
-Run `AIDrive_0.0.2_x64-setup.exe` as your usual Windows user. On the welcome page, keep the boxes checked for the installed assistants you want to connect. The wizard detects clients by their CLI or profile directory. Claude Code and Codex registration requires the corresponding CLI on PATH. If WebView2 is missing, its bootstrapper needs internet.
+Run `AIDrive_0.0.3_x64-setup.exe` as your usual Windows user. On the welcome page, keep the boxes checked for the installed assistants you want to connect. The wizard detects clients by their CLI or profile directory. Claude Code and Codex registration requires the corresponding CLI on PATH. If WebView2 is missing, its bootstrapper needs internet.
 
 Start AIDrive normally and select **Open AIDrive** in the tray. The desktop dashboard defaults to loopback port **8180**. On the first healthy start, the app registers selected clients in **Personal**. A failed registration stays on the retry list for the next start in this source revision.
 
@@ -73,7 +69,7 @@ $port = (Get-Content -Raw "$data\desktop.json" | ConvertFrom-Json).api_port
 The Windows setup is built locally with `apps/desktop/scripts/build.ps1`, which stages PostgreSQL, PDFium and the web dashboard and runs Tauri's NSIS build. Before running the setup, compare the full hash printed by PowerShell with the checksum for that exact EXE supplied with the release:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\AIDrive_0.0.2_x64-setup.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\AIDrive_0.0.3_x64-setup.exe
 ```
 
 ### CLI archive

@@ -393,7 +393,7 @@ export default function Home() {
     <main className={styles.shell} data-active={!!activeWorkspace} data-signed-in={auth.phase === "signed-in"} data-view={view} id="home">
       <a className={styles.skipLink} href="#main-content" onClick={event => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to content</a>
       <header className={styles.appBar}>
-        <a className={styles.brand} href="#panel-overview" aria-label="AIDrive home"><span className={styles.brandMark}><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6.5" width="12" height="15" rx="3" transform="rotate(-12 8.5 14)" fill="none" stroke="currentColor" strokeWidth="1.8" opacity=".55"/><rect x="8.5" y="2.5" width="12.5" height="15.5" rx="3.2" fill="currentColor"/><path d="M12 9.5h6M12 13h4" stroke="#0c2219" strokeWidth="1.8" strokeLinecap="round"/></svg></span>AIDrive</a>
+        <a className={styles.brand} href="#panel-overview" aria-label="AIDrive home"><span className={styles.brandMark} aria-hidden="true" />AIDrive</a>
         {auth.phase === "signed-in" && <>
         <nav className={styles.navigation} aria-label="Main navigation">
           {PRIMARY.map(([label, id, icon]) => <a key={id} data-secondary={id === "account" || undefined} href={id === "spaces" || id === "account" ? `#${id}` : `#panel-${id}`} aria-current={view === id ? "page" : undefined}><Icon name={icon}/><span>{label}</span></a>)}

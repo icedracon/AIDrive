@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "aidrive-api"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "argon2",
  "axum",
@@ -38,7 +38,7 @@ dependencies = [
 
 [[package]]
 name = "aidrive-db"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "sqlx",
  "tokio",
@@ -57,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "aidrive-mcp-server"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "getrandom 0.2.17",
  "reqwest",
