@@ -17,7 +17,7 @@ tokio = { version = "1.44", features = ["io-std", "macros", "net", "rt-multi-thr
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tower = { version = "0.5", features = ["util"] }
-rmcp = { version = "=3.10.0", features = ["macros", "server", "transport-io"] }
+rmcp = { version = "=3.14.0", features = ["macros", "server", "transport-io"] }
 reqwest = { version = "0.13.2", default-features = false, features = ["json", "rustls"] }
 sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate"] }
 
