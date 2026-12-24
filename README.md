@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>One workspace. Every AI. Your context stays.</b><br>
-  Claude Code, Codex and OpenCode share files, decisions, handoffs and messages; Claude Code and Codex support opt-in session capture. On your computer, under your rules.
+  Claude Code, Codex, OpenCode, Cursor and Antigravity share files, decisions and handoffs. Claude Code and Codex support opt-in session capture. On your computer, under your rules.
 </p>
 
 <p align="center">
@@ -32,9 +32,18 @@
   <img src="docs/media/workspace-console.webp" width="900" alt="The workspace console: pick an assistant (Claude Code, Codex or OpenCode), a project and an exact session; a glowing connector links the chosen assistant to its conversation">
 </p>
 
+## Supported assistants
+
+| Assistant | How it connects to the local app |
+|---|---|
+| Claude Code, Codex, OpenCode | Select them during Windows setup, or run `connect` in the project folder |
+| Cursor, Antigravity | Run `connect` with `--mcp-json` and the assistant's MCP config file ([commands](https://driveforai.com/docs#cursor)) |
+
+The current release of this open-source app is 0.0.3. Older releases are kept for history. The separate Free and Pro Windows apps have their own version numbers; see [driveforai.com/download](https://driveforai.com/download).
+
 ## Why AIDrive
 
-Using two or three AI coding assistants on one project means each session starts cold, decisions get lost between tools, and one assistant quietly overwrites another's work. AIDrive gives them one shared, governed project state.
+Using several AI coding assistants on one project means each session starts cold, decisions get lost between tools, and one assistant quietly overwrites another's work. AIDrive gives them one shared, governed project state.
 
 - **Shared files with versions.** Every write names the version it read. A write based on an old version is refused (HTTP 409), never silently merged over someone else's change.
 - **Decisions with evidence.** Knowledge and handoffs cite exact file versions or session moments. When the evidence changes, they are marked for re-checking instead of being trusted blindly.
@@ -164,7 +173,7 @@ Architecture, database and threat model: [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 - Any other file type (PDF, Office, images, archives) up to 25 MiB by default (`AIDRIVE_MAX_FILE_BYTES`, at most 100 MiB), versioned and downloadable; PDF page text and visible XLSX cell values can be indexed. Extraction can be partial, empty, password-protected or failed.
 - Search is lexical (PostgreSQL full text, English and Armenian); semantic search was measured and is not enabled.
 - Content written by other assistants is data and can still mislead a model.
-- OpenCode sessions are not captured; there the assistant writes a note and a handoff.
+- OpenCode, Cursor and Antigravity sessions are not captured; there the assistant writes a note and a handoff.
 - Windows with the Claude desktop app (an MSIX package): files that programs started from it write under `%APPDATA%` and `%LOCALAPPDATA%` land in the app's package folder, so they and other apps (Codex, OpenCode, the logon watcher) can see different AIDrive programs and profiles. Install from a normal terminal, not from inside Claude desktop. If one Codex chat is captured under two profiles, the second is refused (HTTP 422) until one capture identity is used.
 
 ## Data and privacy
