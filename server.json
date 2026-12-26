@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.icedracon/aidrive",
+  "title": "AIDrive",
+  "description": "Shared files, tasks and handoffs for one project, used from Claude and ChatGPT on the web.",
+  "version": "1.0.0",
+  "websiteUrl": "https://driveforai.com/claude-connector",
+  "icons": [
+    {
+      "src": "https://account.driveforai.com/assets/aidrive-icon-256.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "256x256"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://account.driveforai.com/mcp"
+    }
+  ]
+}
