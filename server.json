@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.icedracon/aidrive",
   "title": "AIDrive",
-  "description": "Shared files, tasks and handoffs for one project, used from Claude and ChatGPT on the web.",
-  "version": "1.0.0",
+  "description": "Shared files and handoffs for AI assistants: web for Claude and ChatGPT, or a local MCP server.",
+  "version": "1.0.1",
   "websiteUrl": "https://driveforai.com/claude-connector",
   "icons": [
     {
@@ -11,6 +11,42 @@
       "mimeType": "image/png",
       "sizes": [
         "256x256"
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "cargo",
+      "registryBaseUrl": "https://crates.io",
+      "identifier": "aidrive-mcp-server",
+      "version": "0.0.2",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "description": "URL of your running local AIDrive API. Start and set up the API separately.",
+          "isRequired": true,
+          "default": "http://127.0.0.1:8080",
+          "name": "AIDRIVE_API_URL"
+        },
+        {
+          "description": "Workspace UUID issued by your local AIDrive setup.",
+          "isRequired": true,
+          "name": "AIDRIVE_WORKSPACE_ID"
+        },
+        {
+          "description": "Workspace-scoped agent key issued by the owner. Supply at runtime.",
+          "isRequired": true,
+          "isSecret": true,
+          "name": "AIDRIVE_AGENT_TOKEN"
+        }
       ]
     }
   ],
