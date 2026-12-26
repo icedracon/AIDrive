@@ -1,10 +1,5 @@
 <p align="center">
-  <img alt="AIDrive. One drive for your AI team. Files, versions and handoffs on your PC." src="docs/media/aidrive-cat.png" width="100%">
-</p>
-
-<p align="center">
-  <b>One workspace. Every AI. Your context stays.</b><br>
-  Claude Code, Codex, OpenCode, Cursor and Antigravity share files, decisions and handoffs. Claude Code and Codex support opt-in session capture. On your computer, under your rules.
+  <img alt="AIDrive. Files, versions and handoffs on your PC." src="docs/media/aidrive-cat.png" width="100%">
 </p>
 
 <p align="center">
@@ -25,11 +20,23 @@
   <a href="docs/REFERENCE.md">Reference</a>
 </p>
 
+**AIDrive is a local workspace for developers who switch between AI coding assistants.**
+
+Hand work from Claude Code to Codex and back. OpenCode, Cursor and Antigravity can share the same files, decisions and next steps.
+
+An AIDrive handoff carries a summary, the next step and references to exact file versions, not the whole conversation.
+
+You can review and approve handoffs. If an assistant tries to save over a newer version, AIDrive refuses the save.
+
+**Moving from Claude Code to Codex?** Codex can search a Claude Code session you [import into AIDrive](docs/REFERENCE.md#capture-assistant-sessions-shared-memory). For the way back, ask Codex to leave an AIDrive handoff for Claude Code.
+
+**[Download AIDrive](https://driveforai.com/download)**
+
 > [!WARNING]
-> **Experimental source preview.** AIDrive runs locally, stores versioned text and binary files. [ROADMAP.md](ROADMAP.md) records what is verified and what is not. Read [Limits](#limits) before you rely on it.
+> **Experimental source preview.** See [ROADMAP.md](ROADMAP.md) for planned checks. Read [Limits](#limits) before you rely on AIDrive.
 
 <p align="center">
-  <img src="docs/media/workspace-console.webp" width="900" alt="The workspace console: pick an assistant (Claude Code, Codex or OpenCode), a project and an exact session; a glowing connector links the chosen assistant to its conversation">
+  <img src="docs/media/workspace-console.webp" width="900" alt="The AIDrive workspace console showing an assistant, a project and a selected conversation.">
 </p>
 
 ## Supported assistants
