@@ -24,7 +24,8 @@ jobs:
           persist-credentials: false
       - name: Only noreply authors and committers
         run: |
-          bad=$(git log --format='%ae%n%ce' | sort -u | grep -vE '^([0-9]+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$|^noreply@github\.com$' || true)
+          # Eight commits from 1-2 Dec 2026 predate this check; everything after them is checked.
+          bad=$(git log --format='%ae%n%ce' 48425f58647ab359fe83d6978d67d6c08cbfe4be..HEAD | sort -u | grep -vE '^([0-9]+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$|^noreply@github\.com$' || true)
           if [ -n "$bad" ]; then
             echo "::error::Commits with a non-noreply identity (values withheld):"
             echo "$bad" | wc -l

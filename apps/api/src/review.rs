@@ -257,7 +257,7 @@ fn summarize(rows: Vec<MetricRow>) -> Metrics {
     Metrics {
         owner_actions_per_day: owner_actions as f64 / days.len().max(1) as f64,
         undo_rate: (totals.auto_accepted > 0)
-            .then(|| totals.undone as f64 / totals.auto_accepted as f64),
+            .then_some(totals.undone as f64 / totals.auto_accepted as f64),
         days,
         totals,
     }
