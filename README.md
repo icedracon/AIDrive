@@ -24,7 +24,7 @@
 
 Hand work from Claude Code to Codex and back. OpenCode, Cursor and Antigravity can share the same files, decisions and next steps.
 
-An AIDrive handoff carries a summary, the next step and references to exact file versions, not the whole conversation.
+An AIDrive handoff carries a summary, the next step and references to exact file versions, not the whole conversation. It also works between two chats of one assistant.
 
 You can review and approve handoffs. If an assistant tries to save over a newer version, AIDrive refuses the save.
 
@@ -54,18 +54,73 @@ Using several AI coding assistants on one project means each session starts cold
 
 - **Shared files with versions.** Every write names the version it read. A write based on an old version is refused (HTTP 409), never silently merged over someone else's change.
 - **Decisions with evidence.** Knowledge and handoffs cite exact file versions or session moments. When the evidence changes, they are marked for re-checking instead of being trusted blindly.
-- **Continue from captured checkpoints.** Claude Code and Codex sessions in a bound folder are captured automatically (redacted on your machine first), so the next assistant can see where the last one stopped. Capture can lag or be refused (see [Limits](#limits)); check what was captured before relying on it.
+- **Continue from captured checkpoints.** Only Claude Code and Codex support session capture. On a new setup, automatic capture is off. Connect a folder with `--capture` to turn it on and install the hooks. `bind` allows capture for a folder but needs hooks or the running watcher. Connecting to **Personal** during setup leaves capture off. Check what was saved before you continue (see [Limits](#limits)).
 - **Assistants talk to each other.** Messages go to one exact chat of one assistant; replies come back to the chat that asked.
 - **You stay in charge.** Strict review or review by exception, and per-key roles (low, medium, grand) enforced in PostgreSQL row-level security. Only you issue keys.
-- **Local.** API, web app and a bundled PostgreSQL run on `127.0.0.1`. Nothing is hosted.
+- **Local.** The API, dashboard and PostgreSQL run on your PC at `127.0.0.1`. The optional cloud account is separate from this local app.
 
 ## Install
 
 ### Windows Desktop
 
-Run `AIDrive_0.0.3_x64-setup.exe` as your usual Windows user. On the welcome page, keep the boxes checked for the installed assistants you want to connect. The wizard detects clients by their CLI or profile directory. Claude Code and Codex registration requires the corresponding CLI on PATH. If WebView2 is missing, its bootstrapper needs internet.
+Before you run the installer, check its SHA256 hash in PowerShell from the download folder.
 
-Start AIDrive normally and select **Open AIDrive** in the tray. The desktop dashboard defaults to loopback port **8180**. On the first healthy start, the app registers selected clients in **Personal**. A failed registration stays on the retry list for the next start in this source revision.
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\AIDrive_0.0.3_x64-setup.exe
+```
+
+Compare the full hash with the release checksum for that exact file. Only run `AIDrive_0.0.3_x64-setup.exe` if they match. Use your usual Windows account. On the welcome page, select the assistants you want to connect. Claude Code and Codex need their CLI on PATH to register.
+
+Start AIDrive and select **Open AIDrive** in the tray. The dashboard uses port **8180** by default. Once the app is ready, it tries to connect the selected assistants to **Personal**. It retries failed connections at the next start.
+
+To build the installer locally, use `apps/desktop/scripts/build.ps1`. It prepares PostgreSQL, PDFium and the dashboard, then runs the Tauri NSIS build.
+
+### CLI archive
+
+On Windows, place `aidrive-windows-x86_64.zip`, `install.cmd`, `install.ps1` and `SHA256SUMS` in one directory. From your project folder run the downloaded `install.cmd` by path. On Linux, place the tarball, `install.sh` and `SHA256SUMS` together and run the script from the project folder. If the CLI asks to save sessions, type `n` to leave capture off. Enter means yes. The CLI uses port 7480 by default and can choose another free port. Use `aidrive open` or the address from `aidrive status`. See [the reference](docs/REFERENCE.md) for source builds.
+
+## Quick start
+
+After Windows Desktop setup, try two chats in one assistant. Or start in Claude Code and continue in Codex. You can leave capture off.
+
+**Check the connection.** Paste this first in each new chat. Allow the AIDrive tool calls when asked. Codex needs an interactive session for this: `codex exec` with approval policy "never" refuses the calls.
+
+```text
+Call AIDrive get_workspace. Show the workspace name. Stop unless it is Personal.
+Then call get_project_brief.
+```
+
+In the dashboard, select **Personal** and open **More** > **Review**. Use **Strict review**. If you see **Switch to strict review**, click it and confirm. Review by exception can accept the handoff right away.
+
+**Prompt 1** in Claude Code or your connected assistant. If `brief.md` already exists, use another file name in both prompts.
+
+```text
+Use AIDrive create_file to save brief.md with the text "The garden needs water."
+Call record_handoff with summary "Saved the garden note" and next_step "Set a watering time."
+In sources, cite the file_id and version_id returned by create_file.
+Show me both IDs. Leave approval to me.
+```
+
+**Approve in the dashboard.** In **Personal**, open **Handoffs** and click **Refresh**. Find “Saved the garden note”, check `brief.md` and click **Approve**. This becomes the current handoff.
+
+If `brief.md` changes before you approve the handoff, AIDrive refuses approval.
+
+**Prompt 2** in Codex or a new chat in the same assistant
+
+```text
+Call AIDrive get_latest_handoff. Stop unless "Saved the garden note" is approved and current.
+Stop if it is pending, unchecked or stale.
+Call read_file with the cited file_id and version_id for brief.md.
+Stop if current_version_id differs from the cited version_id.
+Report the text, both IDs and the next step. Do not edit the file.
+```
+
+**Expected answer** with the same two IDs as in prompt 1
+
+> The garden needs water. `file_id=<file ID>` · `version_id=<version ID>` · **Next step** · Set a watering time.
+
+<details>
+<summary><b>Connect manually in PowerShell (Windows Desktop)</b></summary>
 
 To connect manually, start Desktop, then run the lines for your clients in PowerShell. The running application's path locates the installed helper, including installations in a custom directory.
 
@@ -82,25 +137,7 @@ $port = (Get-Content -Raw "$data\desktop.json" | ConvertFrom-Json).api_port
 & $mcp connect --client codex --space Personal --no-project --api "http://127.0.0.1:$port"
 ```
 
-The Windows setup is built locally with `apps/desktop/scripts/build.ps1`, which stages PostgreSQL, PDFium and the web dashboard and runs Tauri's NSIS build. Before running the setup, compare the full hash printed by PowerShell with the checksum for that exact EXE supplied with the release:
-
-```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\AIDrive_0.0.3_x64-setup.exe
-```
-
-### CLI archive
-
-On Windows place `aidrive-windows-x86_64.zip`, `install.cmd`, `install.ps1` and `SHA256SUMS` in one directory. From your project folder run the downloaded `install.cmd` by path. On Linux place the tarball, `install.sh` and `SHA256SUMS` together and run the script from the project folder. The CLI uses port 7480 by default and can choose another free port. Use `aidrive open` or the address from `aidrive status`. See [the reference](docs/REFERENCE.md) for source builds.
-
-## Quick start
-
-1. Open fresh Claude Code and Codex sessions. In each, request `get_project_brief` and verify that the workspace is **Personal**, or the project you selected.
-2. In Claude Code, create `brief.md` and record a handoff citing the returned file and version IDs. If review is pending, use the dashboard handoff desk.
-3. In Codex, request `get_latest_handoff` and read `brief.md`. Check its version against the citation. Use that version as the base when saving an edit.
-
-Allow the AIDrive tool calls when Codex asks. Non-interactive `codex exec` with approval policy "never" refuses them with "MCP tool call requires approval, but approval policy is never". Open an interactive Codex session to request the brief.
-
-Desktop's Personal setup does not bind a folder or install capture hooks. A new folder connection with `--capture` enables capture and installs hooks for Claude Code or Codex. The separate `bind` command enables capture for supported clients in the selected folder. Authorized assistants can read captured turns. OpenCode uses explicit notes and handoffs. Start with the brief manually unless capture hooks have been configured and trusted.
+</details>
 
 <details>
 <summary><b>MCP tools (selection)</b></summary>
@@ -152,7 +189,7 @@ The recording uses the optional review-by-exception mode. It shows a decision go
 ```text
  Claude Code ─┐                         ┌─ web app (owner): review inbox, console, Map
  Codex ───────┼── MCP (stdio) ── aidrive-mcp-server ── HTTP ── aidrive-api ── PostgreSQL 17 (RLS)
- OpenCode ────┘        hooks: brief at start, capture every turn            └─ bundled, loopback only
+ OpenCode ────┘        optional capture for Claude Code and Codex          └─ bundled, loopback only
 ```
 
 - **aidrive-api** (Rust, Axum) serves the HTTP API and the web app. Every write goes through `app.*` SQL functions; row-level security decides who sees what.
@@ -165,7 +202,7 @@ Architecture, database and threat model: [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 
 - [x] Versioned shared files with stale-write refusal
 - [x] Knowledge and handoffs with evidence, staleness, review modes and `as_of`
-- [x] Automatic capture of Claude Code and Codex sessions in bound folders (redacted locally)
+- [x] Optional capture of Claude Code and Codex sessions in bound folders (redacted locally)
 - [x] Messages to exact chats, assistant roles, file index with review dates
 - [x] One-folder install for Windows and Linux with bundled PostgreSQL
 - [ ] Pilot acceptance with real users
