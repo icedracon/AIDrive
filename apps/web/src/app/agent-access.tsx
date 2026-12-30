@@ -102,7 +102,7 @@ export default function AgentAccess({ workspace }: { workspace: { id: string; na
       <form onSubmit={(event) => { event.preventDefault(); issue(); }}>
         <label>Key name<input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="My local assistant" /></label>
         <label>Permission<select value={scope} onChange={(e) => setScope(e.target.value as Scope)}>{(Object.keys(scopeLabels) as Scope[]).map((s) => <option key={s} value={s}>{scopeLabels[s]}</option>)}</select></label>
-        <p className="auth-hint">Expires after 30 days. Losing owner access permanently revokes keys you issued.</p>
+        <p className="auth-hint">Expires after 30 days without use. Losing owner access permanently revokes keys you issued.</p>
         <div className="auth-actions">
           <button className="primary-button" type="submit" disabled={busy || token !== null}>{busy ? "Working…" : "Create access key"}</button>
           <button className="secondary-button" type="button" disabled={busy} onClick={() => { setError(null); setReload((n) => n + 1); }}>Refresh access</button>

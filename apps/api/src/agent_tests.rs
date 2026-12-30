@@ -203,11 +203,51 @@ async fn agents_flow_against_live_database() {
     )
     .await;
     let expired = json_field(&body, "token");
+    let days_left = |id: String| {
+        let admin = admin.clone();
+        async move {
+            sqlx::query_scalar::<_, i32>("SELECT round(extract(epoch FROM expires_at - clock_timestamp()) / 86400)::int FROM agent_grants WHERE id = $1::uuid")
+                .bind(id).fetch_one(&admin).await.unwrap()
+        }
+    };
+    for (left, after) in [(1, 30), (22, 30), (24, 24)] {
+        sqlx::query("UPDATE agent_grants SET expires_at = clock_timestamp() + make_interval(days => $2) WHERE id = $1::uuid")
+            .bind(json_field(&body, "id")).bind(left).execute(&admin).await.unwrap();
+        assert_eq!(
+            agent_call(&state, "GET", &read, &expired).await.0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            days_left(json_field(&body, "id")).await,
+            after,
+            "{left} days left"
+        );
+    }
+    // An assistant that only works with files never asks about its project.
+    sqlx::query("UPDATE agent_grants SET scope = 'files:read', expires_at = clock_timestamp() + interval '1 day' WHERE id = $1::uuid")
+        .bind(json_field(&body, "id")).execute(&admin).await.unwrap();
+    assert_eq!(
+        agent_call(&state, "GET", &format!("{read}/files"), &expired)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        days_left(json_field(&body, "id")).await,
+        30,
+        "a file request renews the key too"
+    );
+    println!("PASS a key in use renews to 30 days once less than 23 remain");
     sqlx::query("UPDATE agent_grants SET expires_at = clock_timestamp() - interval '1 second' WHERE id = $1::uuid")
         .bind(json_field(&body, "id")).execute(&admin).await.unwrap();
     assert_eq!(
         agent_call(&state, "GET", &read, &expired).await.0,
         StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        days_left(json_field(&body, "id")).await,
+        0,
+        "an expired key stays expired"
     );
     let (_, body, _) = call(
         &state,

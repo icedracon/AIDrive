@@ -100,7 +100,7 @@ export default function PairPage() {
               <form onSubmit={(event) => { event.preventDefault(); decide("approved"); }}>
                 <label>Space<select value={workspace} onChange={(e) => setWorkspace(e.target.value)}>{phase.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
                 <label>Permission<select value={scope} onChange={(e) => setScope(e.target.value)}>{scopes.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
-                <p className="auth-hint">Decisions the assistant proposes still need your approval. You can revoke access any time under “Manage AI access”. Access expires after 30 days.</p>
+                <p className="auth-hint">Decisions the assistant proposes still need your approval. You can revoke access any time under “Manage AI access”. Access expires after 30 days without use.</p>
                 <div className="auth-actions">
                   <button className="primary-button" type="submit" disabled={busy || !workspace}>{busy ? "Saving…" : "Allow"}</button>
                   <button className="secondary-button" type="button" disabled={busy} onClick={() => decide("denied")}>Deny</button>
