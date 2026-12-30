@@ -46,7 +46,7 @@ You can review and approve handoffs. If an assistant tries to save over a newer 
 | Claude Code, Codex, OpenCode | Select them during Windows setup, or run `connect` in the project folder |
 | Cursor, Antigravity | Run `connect` with `--mcp-json` and the assistant's MCP config file ([commands](https://driveforai.com/docs#cursor)) |
 
-The current release of this open-source app is 0.0.3. Older releases are kept for history. The separate Free and Pro Windows apps have their own version numbers; see [driveforai.com/download](https://driveforai.com/download).
+The current release of this open-source app is 0.0.4. Older releases are kept for history. The separate Free and Pro Windows apps have their own version numbers; see [driveforai.com/download](https://driveforai.com/download).
 
 ## Why AIDrive
 
@@ -66,10 +66,10 @@ Using several AI coding assistants on one project means each session starts cold
 Before you run the installer, check its SHA256 hash in PowerShell from the download folder.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\AIDrive_0.0.3_x64-setup.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\AIDrive_0.0.4_x64-setup.exe
 ```
 
-Compare the full hash with the release checksum for that exact file. Only run `AIDrive_0.0.3_x64-setup.exe` if they match. Use your usual Windows account. On the welcome page, select the assistants you want to connect. Claude Code and Codex need their CLI on PATH to register.
+Compare the full hash with the release checksum for that exact file. Only run `AIDrive_0.0.4_x64-setup.exe` if they match. Use your usual Windows account. On the welcome page, select the assistants you want to connect. Claude Code and Codex need their CLI on PATH to register.
 
 Start AIDrive and select **Open AIDrive** in the tray. The dashboard uses port **8180** by default. Once the app is ready, it tries to connect the selected assistants to **Personal**. It retries failed connections at the next start.
 
