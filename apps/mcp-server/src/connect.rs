@@ -589,6 +589,7 @@ pub async fn unsorted_command(args: &[String]) -> Result<(), String> {
                 api_url: api_url.clone(),
                 register: false,
                 browser: false,
+                space_given: true,
                 space: UNSORTED_SPACE.into(),
                 local: true,
                 project: PathBuf::new(),
@@ -930,6 +931,8 @@ pub struct Options {
     pub register: bool,
     pub browser: bool,
     pub space: String,
+    // --space was written; otherwise `space` is only the folder's name.
+    pub space_given: bool,
     pub local: bool,
     pub project: PathBuf,
     // Some(true): capture this project's sessions automatically (and install
@@ -1035,6 +1038,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         ));
     }
     let name = name.unwrap_or_else(|| display_name(&client));
+    let space = space.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
     Ok(Options {
         client,
         mcp_json,
@@ -1042,10 +1046,8 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         api_url: api_url.trim_end_matches('/').to_owned(),
         register,
         browser,
-        space: space
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| default_space(&project)),
+        space_given: space.is_some(),
+        space: space.unwrap_or_else(|| default_space(&project)),
         local,
         project,
         capture,
@@ -1333,11 +1335,39 @@ pub async fn open(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn run(options: Options) -> Result<(), String> {
+// A key that ended is replaced in the space it opened. Without this, connect
+// would make an empty space named after the folder, which looks like lost files.
+async fn ended_space(http: &reqwest::Client, options: &Options) -> Option<String> {
+    if options.space_given {
+        return None;
+    }
+    let (name, _) = resolve(&options.client, &options.project, &load_bindings());
+    let profile = load_profile(&name)
+        .ok()
+        .filter(|p| p.api_url == options.api_url)?;
+    let reply = http
+        .get(format!(
+            "{}/agent/workspaces/{}",
+            profile.api_url, profile.workspace_id
+        ))
+        .bearer_auth(&profile.token)
+        .send()
+        .await
+        .ok()?;
+    (reply.status() == reqwest::StatusCode::UNAUTHORIZED).then_some(profile.workspace_name)
+}
+
+pub async fn run(mut options: Options) -> Result<(), String> {
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(|e| e.to_string())?;
+    if options.local
+        && let Some(space) = ended_space(&http, &options).await
+    {
+        println!("The earlier key has ended. Connecting to the same space, \"{space}\".");
+        options.space = space;
+    }
     if options.local
         && let Some((profile, message)) = connect_locally(&http, &options).await?
     {
