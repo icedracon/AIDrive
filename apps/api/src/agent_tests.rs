@@ -210,8 +210,8 @@ async fn agents_flow_against_live_database() {
                 .bind(id).fetch_one(&admin).await.unwrap()
         }
     };
-    for (left, after) in [(1, 30), (22, 30), (24, 24)] {
-        sqlx::query("UPDATE agent_grants SET expires_at = clock_timestamp() + make_interval(days => $2) WHERE id = $1::uuid")
+    for (left, after) in [(24, 30), (28 * 24, 30), (29 * 24 + 6, 29)] {
+        sqlx::query("UPDATE agent_grants SET expires_at = clock_timestamp() + make_interval(hours => $2) WHERE id = $1::uuid")
             .bind(json_field(&body, "id")).bind(left).execute(&admin).await.unwrap();
         assert_eq!(
             agent_call(&state, "GET", &read, &expired).await.0,
@@ -220,7 +220,7 @@ async fn agents_flow_against_live_database() {
         assert_eq!(
             days_left(json_field(&body, "id")).await,
             after,
-            "{left} days left"
+            "{left} hours left"
         );
     }
     // An assistant that only works with files never asks about its project.
@@ -237,7 +237,7 @@ async fn agents_flow_against_live_database() {
         30,
         "a file request renews the key too"
     );
-    println!("PASS a key in use renews to 30 days once less than 23 remain");
+    println!("PASS a key in use renews to 30 days at most once a day");
     sqlx::query("UPDATE agent_grants SET expires_at = clock_timestamp() - interval '1 second' WHERE id = $1::uuid")
         .bind(json_field(&body, "id")).execute(&admin).await.unwrap();
     assert_eq!(

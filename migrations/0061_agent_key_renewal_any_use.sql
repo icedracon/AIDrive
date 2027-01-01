@@ -1,6 +1,7 @@
 -- 0054 renewed a key only when an assistant asked about its project. One that
 -- only read and saved files, or only had its session captured, still stopped
--- after 30 days. Now every accepted request renews the key it came with.
+-- after 30 days. Now every accepted request renews the key it came with, at
+-- most once a day, so a key ends 30 days after its last use and not a week sooner.
 -- Expired, revoked and temporary (elevation) keys are never renewed.
 
 CREATE FUNCTION app.renew_agent_key(p_grant uuid, p_hash bytea) RETURNS void
@@ -15,7 +16,7 @@ BEGIN
     SELECT g.id INTO v_due FROM public.agent_grants g
     WHERE g.id = p_grant AND g.token_hash = p_hash AND g.revoked_at IS NULL
       AND g.expires_at > clock_timestamp()
-      AND g.expires_at < clock_timestamp() + interval '23 days'
+      AND g.expires_at < clock_timestamp() + interval '29 days'
     FOR NO KEY UPDATE SKIP LOCKED;
     IF FOUND THEN
         UPDATE public.agent_grants g SET expires_at = clock_timestamp() + interval '30 days' WHERE g.id = v_due;
